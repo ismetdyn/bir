@@ -82,7 +82,10 @@ araçlar kabul edildi: TamboUI 0.6.0 BOM + `tamboui-toolkit` + `tamboui-jline3-b
 19. **Id ile doğrulama (H8b, lider kararı 2026-11-11):** "doğruladım" `POST /facts/{id}/verify` ile yalnız fact id'si
     gönderir; sunucu açık fact'in saklı anahtar, değer ve ortamını `WriteService` üzerinden `user` olarak yeniden yazar
     (ADR-0022 #22; tek parti, Episode yok, `kb revert --batch` geri alır). İstemcinin ekranda temizlediği değer
-    geri gönderilmez. Kapalı ya da çelişki bekleyen fact ipuçlu ret döner.
+    geri gönderilmez. Kapalı ya da çelişki bekleyen fact ipuçlu ret döner. Doğrulama ve accept-new, saklı değeri yeni
+    yazma gibi denetler: secret görünümlü ya da bu bilgisayarda bir Secret'ın tuttuğu değer, ve gizli karakter
+    (`\p{Cf}`, sekme ve satır sonu dışındaki `\p{Cc}`) içeren değer ipuçlu ret döner; kullanıcı değeri `kb fact set` ile
+    açıkça yazar.
 
 ### Lider kararları
 - **Toplam boyut:** üst sınır yok, yalnız boş disk alanı (`usableSpace`) kontrolü (tek kullanıcı, yerel disk).

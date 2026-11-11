@@ -3,13 +3,18 @@ package io.github.ismetdyn.agentkb.server.api;
 import static io.github.ismetdyn.agentkb.server.api.ApiHttp.assertRefused;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import io.github.ismetdyn.agentkb.core.model.Source;
 import io.github.ismetdyn.agentkb.server.RunningServerTestBase;
 import io.github.ismetdyn.agentkb.server.graph.EmbeddedNeo4jStore;
+import io.github.ismetdyn.agentkb.server.write.WriteRequest;
+import io.github.ismetdyn.agentkb.server.write.WriteRequest.FactInput;
 import io.github.ismetdyn.agentkb.server.write.WriteService;
 import java.net.http.HttpResponse;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -116,6 +121,31 @@ class EntityEditApiTest extends RunningServerTestBase {
                 .containsEntry("source", "user");
         http().post("/api/v1/facts/" + open.get("id") + "/close", "{}");
         assertRefused(http().post("/api/v1/facts/" + open.get("id") + "/verify", "{}"), 400);
+    }
+
+    /** A stored value with a hidden character is not verified; the hint says to type it. */
+    @Test
+    void verify_refuses_a_value_with_a_hidden_character() throws Exception {
+        String fact =
+                writes.write(
+                                new WriteRequest(
+                                        Source.AGENT,
+                                        "kbtest-hidden-" + UUID.randomUUID(),
+                                        "server",
+                                        List.of(new FactInput("os", "rhel\u202e 9", "prod", null)),
+                                        List.of(),
+                                        null,
+                                        null,
+                                        Instant.now()))
+                        .added()
+                        .getFirst();
+
+        HttpResponse<String> reply = http().post("/api/v1/facts/" + fact + "/verify", "{}");
+
+        assertRefused(reply, 400, "\u202e");
+        assertThat(JSON.readTree(reply.body()).get("hint").asString())
+                .isEqualTo(
+                        "edit the value explicitly (kb fact set) — it contains hidden characters");
     }
 
     @Test

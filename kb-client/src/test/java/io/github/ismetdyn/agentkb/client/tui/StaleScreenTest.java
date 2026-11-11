@@ -77,6 +77,21 @@ class StaleScreenTest {
         assertThat(state.mode.message()).isEqualTo("verify: it waits as a conflict; c resolves it");
     }
 
+    /** The server's refusal of a verify (a hidden character, a secret) shows as it came. */
+    @Test
+    void a_refused_verify_shows_the_servers_error_and_hint() {
+        TuiState state = stale(entity(APP, "current"));
+        String refusal =
+                "the server answered 400: the value holds hidden characters; edit the value"
+                        + " explicitly (kb fact set) — it contains hidden characters";
+
+        state.failed(new Intent.Verify("F1", APP, "ip"), refusal, false);
+
+        assertThat(state.mode.message()).isEqualTo(refusal);
+        assertThat(state.mode.isError()).isTrue();
+        assertThat(state.mode.isServerUp()).isTrue();
+    }
+
     @Test
     void the_detail_lists_every_fact_with_its_last_sighting() {
         assertThat(ReviewLines.facts(entity(APP, "current")))

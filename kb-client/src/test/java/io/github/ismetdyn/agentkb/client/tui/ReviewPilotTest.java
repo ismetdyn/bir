@@ -89,7 +89,7 @@ class ReviewPilotTest {
                     .contains("  [2Jeski sunucu")
                     .contains("[rejected]")
                     .doesNotContain("\u001b")
-                    .doesNotContain("‮");
+                    .doesNotContain("\u202e");
 
             pilot.press('x');
             tui.awaitScreen("note: ");

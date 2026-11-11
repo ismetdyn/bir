@@ -21,16 +21,15 @@ import org.junit.jupiter.api.io.TempDir;
 /**
  * {@code POST /facts/{id}/verify}, kb tui's "doğruladım" (ADR-0022 decision 22, ADR-0025): the
  * stored key, value and env of an open fact written again as user, in one batch of its own with no
- * Episode. The value is the graph's, never one a client sends back, so a value the client would
- * draw differently (a bidi mark) stays byte for byte. A lower source's fact is replaced and kb
- * revert gives it back; a closed fact or one waiting as a conflict is refused.
+ * Episode. The value is the graph's, never one a client sends back. A lower source's fact is
+ * replaced and kb revert gives it back; a closed fact or one waiting as a conflict is refused (a
+ * value with hidden characters too: GraphEditsVerifySafetyTest).
  */
 class GraphEditsVerifyTest {
 
     private static final String HOST = "zz-verify-host";
     private static final Instant T1 = Instant.parse("2026-01-15T09:00:00Z");
-    // U+202E (right-to-left override): kb strips it from what it prints, the graph keeps it.
-    private static final String BIDI_VALUE = "h1‮.example";
+    private static final String VALUE = "rhel 9";
 
     private static final String EPISODES = "MATCH (e:Episode) RETURN e.id AS id ORDER BY id";
 
@@ -56,7 +55,7 @@ class GraphEditsVerifyTest {
 
     @Test
     void a_lower_sources_fact_is_replaced_by_the_same_value_from_user() {
-        String scanned = scanFact("os", BIDI_VALUE);
+        String scanned = scanFact("os", VALUE);
         List<Map<String, Object>> episodes = graph.rows(EPISODES, Map.of());
 
         EditResult result = graph.writes.edits().verifyFact(scanned);
@@ -64,7 +63,7 @@ class GraphEditsVerifyTest {
         List<Map<String, Object>> open = graph.openFacts(HOST, "os", PROD);
         assertThat(open).hasSize(1);
         assertThat(open.getFirst())
-                .containsEntry("value", BIDI_VALUE)
+                .containsEntry("value", VALUE)
                 .containsEntry("source", "user")
                 .containsEntry("batch", result.batch())
                 .containsEntry("valid_from", WriteRequests.time(T1));
@@ -79,7 +78,7 @@ class GraphEditsVerifyTest {
 
     @Test
     void reverting_a_verify_gives_back_the_graph_as_it_was() {
-        scanFact("os", BIDI_VALUE);
+        scanFact("os", VALUE);
         String scanned = graph.openFacts(HOST, "os", PROD).getFirst().get("id").toString();
         Map<String, Object> before = graph.state(UPDATED_AT);
 
@@ -93,7 +92,7 @@ class GraphEditsVerifyTest {
     @Test
     void a_users_own_fact_is_only_seen_again() {
         String own =
-                graph.write(request(Source.USER, HOST, T1, fact("os", BIDI_VALUE, PROD)))
+                graph.write(request(Source.USER, HOST, T1, fact("os", VALUE, PROD)))
                         .added()
                         .getFirst();
 
@@ -103,7 +102,7 @@ class GraphEditsVerifyTest {
         assertThat(open).hasSize(1);
         assertThat(open.getFirst())
                 .containsEntry("id", own)
-                .containsEntry("value", BIDI_VALUE)
+                .containsEntry("value", VALUE)
                 .containsEntry("valid_from", WriteRequests.time(T1));
         assertThat(open.getFirst().get("observed_at")).isNotEqualTo(WriteRequests.time(T1));
     }

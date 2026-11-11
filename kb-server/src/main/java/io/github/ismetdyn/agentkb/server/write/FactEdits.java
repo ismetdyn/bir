@@ -4,6 +4,7 @@ import io.github.ismetdyn.agentkb.core.Times;
 import io.github.ismetdyn.agentkb.core.model.Fact;
 import io.github.ismetdyn.agentkb.core.model.FactStatus;
 import io.github.ismetdyn.agentkb.core.model.Source;
+import io.github.ismetdyn.agentkb.core.secret.SecretPatterns;
 import io.github.ismetdyn.agentkb.server.graph.RepoSchema;
 import io.github.ismetdyn.agentkb.server.graph.Schema;
 import io.github.ismetdyn.agentkb.server.graph.Schema.FactKey;
@@ -11,6 +12,7 @@ import io.github.ismetdyn.agentkb.server.write.GraphEdits.Resolution;
 import io.github.ismetdyn.agentkb.server.write.WriteCheck.CheckedFact;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.List;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.neo4j.graphdb.Direction;
@@ -97,10 +99,13 @@ final class FactEdits {
 
     /**
      * The stored key, value, env and target of {@code stored} written as a user write; WritePolicy
-     * decides as for any user write of that value.
+     * decides as for any user write of that value. The value is checked as a new write's would be
+     * (invariant 2), but not for its length: an imported value may be longer than a REST write.
      */
     private static FactWrites writeAsUser(GraphWrite graph, Schema schema, Node stored) {
-        Fact pending = FactWrites.fact(stored, (String) stored.getProperty("value"));
+        String value = (String) stored.getProperty("value");
+        refuseAsUserValue(graph, value);
+        Fact pending = FactWrites.fact(stored, value);
         Optional<FactKey> key =
                 schema.factKeys().stream()
                         .filter(known -> known.key().equals(pending.key()))
@@ -135,6 +140,30 @@ final class FactEdits {
         FactWrites facts = new FactWrites(graph);
         facts.write(entity, input, incoming, target == null ? null : target.getEndNode());
         return facts;
+    }
+
+    /**
+     * A value the user would now own: not one that looks like a secret or that a Secret holds on
+     * this machine (SecretMask, as for every write), and not one with hidden characters (format or
+     * control other than tab and line break), which the user should see and type again.
+     */
+    private static void refuseAsUserValue(GraphWrite graph, String value) {
+        if (value.codePoints()
+                .anyMatch(
+                        c ->
+                                (Character.getType(c) == Character.FORMAT
+                                                || Character.getType(c) == Character.CONTROL)
+                                        && c != '\t'
+                                        && c != '\n')) {
+            throw new WriteRejectedException(
+                    "the value holds hidden characters",
+                    "edit the value explicitly (kb fact set) — it contains hidden characters");
+        }
+        if (SecretPatterns.looksLikeSecret(value)) {
+            throw new WriteRejectedException(
+                    "the value looks like a secret value", WriteCheck.SECRET_HINT);
+        }
+        SecretWrite.refuseStoredValues(graph.tx, List.of(value));
     }
 
     /**
