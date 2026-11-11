@@ -30,7 +30,7 @@ public final class KbTuiCommand extends TuiCommand {
         try (TuiLoop loop =
                 new TuiLoop(
                         KbApi.fromEnvironment(KbApi.INTERACTIVE),
-                        ReviewApi.fromEnvironment(KbApi.INTERACTIVE))) {
+                        new ReviewApi(KbApi.INTERACTIVE))) {
             loop.start(runner);
             runner.run(loop, loop);
         }

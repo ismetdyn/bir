@@ -88,6 +88,36 @@ class EntityEditApiTest extends RunningServerTestBase {
         assertRefused(http().post("/api/v1/facts/" + fact + "/close", "{}"), 400);
     }
 
+    /** kb tui's "doğruladım": only the id goes; the stored value is written again as user. */
+    @Test
+    void verify_fact_writes_the_stored_value_as_user_and_refuses_a_closed_one() throws Exception {
+        String id = StoredRecords.server(writes);
+        Map<String, Object> stored =
+                StoredRecords.rows(
+                                store,
+                                "MATCH (:Entity {id: $id})-[:HAS_FACT]->(f:Fact) RETURN f",
+                                Map.of("id", id))
+                        .getFirst();
+        String fact = stored.get("id").toString();
+
+        HttpResponse<String> reply = http().post("/api/v1/facts/" + fact + "/verify", "{}");
+
+        assertThat(reply.statusCode()).as(reply.body()).isEqualTo(200);
+        assertThat(JSON.readTree(reply.body()).get("batch").asString()).isNotBlank();
+        Map<String, Object> open =
+                StoredRecords.rows(
+                                store,
+                                "MATCH (:Entity {id: $id})-[:HAS_FACT]->(f:Fact {key: $key})"
+                                        + " WHERE f.valid_to IS NULL RETURN f",
+                                Map.of("id", id, "key", stored.get("key")))
+                        .getFirst();
+        assertThat(open)
+                .containsEntry("value", stored.get("value"))
+                .containsEntry("source", "user");
+        http().post("/api/v1/facts/" + open.get("id") + "/close", "{}");
+        assertRefused(http().post("/api/v1/facts/" + open.get("id") + "/verify", "{}"), 400);
+    }
+
     @Test
     void relations_open_and_close_by_their_id() throws Exception {
         String target = StoredRecords.server(writes);

@@ -17,6 +17,7 @@ F2'de yalnız şu alt küme çıkar (ADR-0022): `GET/PUT /secrets/{id}`, `POST /
 | POST | `/entities` `{id,type,facts?,relations?}` · PATCH `/entities/{id}` `{aliases?,summary?}` | Yeni varlık (fact'siz de olur: `kb add <tür> <id>`; yeni 201, bilinen 200); alias (en çok 20) ve özet |
 | POST | `/entities/{id}/facts` `{facts}` | Fact ekle/değiştir (değişen eski fact kapanır) |
 | POST | `/facts/{id}/close` | Fact'i kapat (silme yok) |
+| POST | `/facts/{id}/verify` | "Doğruladım": açık fact'in saklı anahtar, değer ve ortamı `user` olarak yeniden yazılır (tek parti, Episode yok; ADR-0022 #22, ADR-0025 karar 19); kapalı ya da çelişki bekleyen fact ipuçlu ret |
 | POST | `/entities/{id}/relations` `{relations}` · POST `/relations/{id}/close` | İlişki |
 | POST | `/entities/{id}/archive` · POST `/entities/{id}/unarchive` | Arşivle, arşivden çıkar (geri alınabilir; tekrarı ipuçlu ret) |
 | POST | `/cypher` `{query}` | Salt okunur sorgu (`CypherGuard`; `kb_cypher` gibi en çok 200 satır ve 8.000 karakter, `truncated`; çalışırken hata veren ya da 5 sn'yi aşan sorgu 400) |
@@ -97,7 +98,7 @@ Risk: henüz 0.x sürümü. TUI ince bir istemci olduğu için gerekirse Go/Bubb
 | Çelişkiler | `c`; `n`, `o` | Yan yana güncel \| bekleyen değer, kaynak, tarih; `n` accept-new, `o` keep-old (onaylı) |
 | Öneriler | `p`; `y`, `x` | Bütün durumlar, açıklar önce; içerik, kanıt, ret notu; `y` kabul, `x` notlu ret (onaylı) |
 | Aktivite | `l`; `f`, `z` | Parti listesi, `f` kaynak/zaman filtresi, partinin değişiklikleri; `z` geri alma (onaylı) |
-| Bayat | `s`; `v` | Doğrulanacaklar; `v` "doğruladım": seçili fact'in aynı değeri `user` olarak yeniden yazılır (onaylı) |
+| Bayat | `s`; `v` | Doğrulanacaklar; `v` "doğruladım": seçili fact'in saklı değeri sunucuda `user` olarak yeniden yazılır (onaylı) |
 | Sinyaller | `g` | Açık sinyaller ve "Atılanlar" (hiçbir şey üretmeden kapananlar, nedeniyle); yeniden açınca küratör tekrar bakar |
 | Yardım, palet, çıkış | `?`, `:`, `q` | Tuşlar ve palet aynı komut tablosundan; `Ctrl+C` her yerde çıkar |
 
@@ -138,13 +139,15 @@ H8a'da çıkanlar (arama, detay, düzenleme, arşiv; `c p l s` H8b'de, `g` F4'te
   - **Aktivite** (`GET /activity?source=&since=`): satır başına saat, kaynaklar, `+açılan −kapanan ~değişen`,
     kayıtlar; durum satırında `[source: …] [since: …]`. `f` formu filtreyi yazar (boş = hepsi; sunucu denetler, ret
     ileti satırında). Seçili parti `GET /activity/{batch}` ile gelir: değişiklikler, `revertible: z reverts it` ya
-    da kırmızı `blocked: revert the later batches first: <partiler>` / şema kabulü hiç geri alınmaz. `z` yalnız
+    da kırmızı `blocked: the server says this batch cannot be reverted` (sunucu `blockedBy` verdiyse önce geri
+    alınacak partilerle; istemci neden çıkarmaz). `z` yalnız
     `revertible` iken soru açar; soru açılan/kapanan/değişen sayısını önceden söyler; sonuç
     `reverted batch <id>: N deleted, M reopened` (+ silinen secret değeri sayısı).
   - **Bayat** (`GET /stale`): sunucunun bayat satırları arama satırı gibi işaretli; sağda kaydın bütün fact'leri,
-    son görülme günüyle (`seen <gün>`). `↵` sonra `↑↓` fact seçer; `v` seçili fact'in anahtar/değer/ortamını
-    `POST /entities/{id}/facts` ile `user` olarak yeniden yazar (ADR-0022 #22: düşük kaynaklı fact kapanıp aynı
-    değerle `user` fact'i açılır, `user`'ınki tazelenir). Kapalı fact (`a closed fact is history`) ve çelişki
+    son görülme günüyle (`seen <gün>`). `↵` sonra `↑↓` fact seçer; `v` yalnız fact id'sini `POST /facts/{id}/verify`
+    ile gönderir, sunucu saklı değeri `user` olarak yeniden yazar (ADR-0022 #22: düşük kaynaklı fact kapanıp aynı
+    değerle `user` fact'i açılır, `user`'ınki tazelenir). Ekranda temizlenen değer (bidi, kontrol karakteri) geri
+    gönderilmez. Kapalı fact (`a closed fact is history`) ve çelişki
     bekleyen fact (`it waits as a conflict; c resolves it`) doğrulanmaz.
   - **Onay:** her yazma (`n o y x z v`, arşiv gibi) bir sorudan geçer; `Vazgeç` seçili başlar, `←`/`n` Vazgeç,
     `→`/`y` yazma düğmesi (notlu soruda yalnız oklar), `Tab` seçimi değiştirmez, `Esc` vazgeçer. Soru açıldığı

@@ -7,7 +7,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import io.github.ismetdyn.agentkb.api.ActivityAnswer;
 import io.github.ismetdyn.agentkb.api.BatchAnswer;
 import io.github.ismetdyn.agentkb.api.ConflictsAnswer;
+import io.github.ismetdyn.agentkb.api.EntityAnswer;
 import io.github.ismetdyn.agentkb.api.ProposalsAnswer;
+import io.github.ismetdyn.agentkb.api.SearchAnswer;
 import java.util.List;
 
 /** The answers of the review screens (conflicts, proposals, activity, stale) the tests share. */
@@ -114,6 +116,43 @@ final class ReviewSamples {
         long seq = load(state.onKey(key('l'))).seq();
         state.review.loaded(state.review.batches, seq, ACTIVITY.batches(), ACTIVITY.more());
         return state;
+    }
+
+    /** A ready state on the activity screen with the first batch loaded, revertible. */
+    static TuiState revertible() {
+        TuiState state = activity();
+        state.review.batchLoaded(NEWER, batch(NEWER, true, List.of()));
+        return state;
+    }
+
+    static final SearchAnswer STALE =
+            new SearchAnswer(
+                    List.of(
+                            new SearchAnswer.Hit(
+                                    APP, "Server", "current", false, "ip: 192.0.2.21 @prod")),
+                    0);
+
+    /** A ready state on the stale screen, its hit's {@code record} loaded on the right. */
+    static TuiState stale(EntityAnswer record) {
+        TuiState state = TuiSamples.ready();
+        Intent.LoadReview load = load(state.onKey(key('s')));
+        assertThat(load.screen()).isEqualTo(Mode.Screen.STALE);
+        state.detail.forget();
+        assertThat(state.review.loaded(state.review.stale, load.seq(), STALE.hits(), 0))
+                .containsExactly(new Intent.Open(APP));
+        state.entityLoaded(APP, record);
+        return state;
+    }
+
+    /** A state on {@code screen} where its commands can run. */
+    static TuiState on(Mode.Screen screen) {
+        return switch (screen) {
+            case RECORDS -> TuiSamples.ready();
+            case CONFLICTS -> conflicts();
+            case PROPOSALS -> proposals();
+            case ACTIVITY -> revertible();
+            case STALE -> stale(TuiSamples.entity(APP, "current"));
+        };
     }
 
     static Intent.LoadReview load(List<Intent> intents) {

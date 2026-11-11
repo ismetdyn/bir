@@ -65,21 +65,26 @@ class ActivityScreenTest {
 
         assertThat(state.onKey(key('z'))).isEmpty();
         assertThat(state.mode.message())
-                .isEqualTo("revert: revert the later batches first: B3, B4");
+                .isEqualTo(
+                        "revert: the server says this batch cannot be reverted; revert these"
+                                + " later batches first: B3, B4");
         assertThat(BatchLines.batch(state.review.activity.batch()))
                 .extracting(EntityLines.Line::text)
-                .contains("blocked: revert the later batches first: B3, B4");
+                .contains(
+                        "blocked: the server says this batch cannot be reverted; revert these"
+                                + " later batches first: B3, B4");
     }
 
+    /** The client infers no cause: a refusal without blockedBy is the server's word alone. */
     @Test
-    void a_schema_accept_is_never_reverted() {
+    void a_batch_the_server_will_not_revert_says_only_that() {
         TuiState state = activity();
         state.review.batchLoaded(NEWER, batch(NEWER, false, List.of()));
 
         state.onKey(key('z'));
 
         assertThat(state.mode.message())
-                .isEqualTo("revert: it accepted a schema proposal, which is never reverted");
+                .isEqualTo("revert: the server says this batch cannot be reverted");
     }
 
     @Test

@@ -15,9 +15,10 @@ import org.springframework.web.bind.annotation.RestController;
 /**
  * The user's edits of existing records (docs/CLIENTS.md §1, ADR-0025 decisions 10, 15 and 18):
  * {@code PATCH /api/v1/entities/{id} {aliases?, summary?}}, {@code POST /api/v1/facts/{id}/close},
- * {@code POST /api/v1/relations/{id}/close} and {@code POST /api/v1/entities/{id}/archive} and
- * {@code …/unarchive}. Each is one batch through WriteService.edits(), which {@code kb revert
- * --batch} undoes. A refusal is 400 {@code {error, hint}} without a request value.
+ * {@code POST /api/v1/facts/{id}/verify}, {@code POST /api/v1/relations/{id}/close} and {@code POST
+ * /api/v1/entities/{id}/archive} and {@code …/unarchive}. Each is one batch through
+ * WriteService.edits(), which {@code kb revert --batch} undoes. A refusal is 400 {@code {error,
+ * hint}} without a request value.
  */
 @RestController
 class EditController {
@@ -51,6 +52,12 @@ class EditController {
     @PostMapping("/api/v1/facts/{id}/close")
     EditAnswer closeFact(@PathVariable String id) {
         return ApiAnswers.of(writes.edits().closeFact(id));
+    }
+
+    /** kb tui's "doğruladım": only the fact id comes; the server writes its stored value. */
+    @PostMapping("/api/v1/facts/{id}/verify")
+    EditAnswer verifyFact(@PathVariable String id) {
+        return ApiAnswers.of(writes.edits().verifyFact(id));
     }
 
     @PostMapping("/api/v1/relations/{id}/close")

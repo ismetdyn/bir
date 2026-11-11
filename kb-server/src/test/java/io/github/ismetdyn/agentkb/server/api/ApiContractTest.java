@@ -138,6 +138,27 @@ class ApiContractTest extends RunningServerTestBase {
     }
 
     @Test
+    void verify_answers_with_the_fields_of_edit_answer() throws Exception {
+        String fact =
+                writes.write(
+                                new WriteRequest(
+                                        Source.SCAN,
+                                        "kbtest-contract-" + UUID.randomUUID(),
+                                        "server",
+                                        List.of(new FactInput("os", "rhel 9", "prod", null)),
+                                        List.of(),
+                                        null,
+                                        null,
+                                        Instant.now()))
+                        .added()
+                        .getFirst();
+
+        assertWireIs(
+                new MaintenanceHttp(port).post("/api/v1/facts/" + fact + "/verify", "{}"),
+                EditAnswer.class);
+    }
+
+    @Test
     void imported_memories_answers_with_the_fields_of_memory_import_answer() throws Exception {
         String memory =
                 "{\"memories\": [{\"source\": \"codex\", \"path\": \".codex/memories/kbtest.md\","

@@ -35,6 +35,7 @@ class ApiEndpointGuardTest extends SecurityTestBase {
                 "POST|/api/v1/entities/ornek-app-01/relations|{\"relations\": [{\"type\": \"behind\", \"target\": \"ID\"}]}|application/json",
                 "PATCH|/api/v1/entities/ornek-app-01|{\"aliases\": [\"ID\"]}|application/json",
                 "POST|/api/v1/facts/ID/close|{}|application/json",
+                "POST|/api/v1/facts/ID/verify|{}|application/json",
                 "POST|/api/v1/relations/ID/close|{}|application/json",
                 "POST|/api/v1/entities/ID/archive|{}|application/json",
                 "POST|/api/v1/entities/ID/unarchive|{}|application/json",

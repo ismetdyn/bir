@@ -74,13 +74,19 @@ final class Activity {
         return blockedBy(batch);
     }
 
-    /** The server's reason as a sentence, null if the batch is revertible. */
+    /**
+     * Why the server will not revert the batch, null if it will: its {@code revertible} and, when
+     * it names them, the later batches to revert first. The client infers no cause of its own.
+     */
     static @Nullable String blockedBy(BatchAnswer answer) {
         if (answer.revertible()) {
             return null;
         }
+        String blocked = "the server says this batch cannot be reverted";
         return answer.blockedBy().isEmpty()
-                ? "it accepted a schema proposal, which is never reverted"
-                : "revert the later batches first: " + String.join(", ", answer.blockedBy());
+                ? blocked
+                : blocked
+                        + "; revert these later batches first: "
+                        + String.join(", ", answer.blockedBy());
     }
 }

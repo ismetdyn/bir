@@ -113,9 +113,10 @@ final class Questions {
                                 + " on "
                                 + entity
                                 + "?",
-                        "It writes the same value as user; nothing else changes."),
+                        "The server writes its stored value again as user; nothing else"
+                                + " changes."),
                 "Verified",
-                new Intent.Verify(entity, fact.key(), fact.value(), fact.env()),
+                new Intent.Verify(fact.id(), entity, fact.key()),
                 false,
                 null);
     }

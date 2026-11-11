@@ -50,12 +50,6 @@ sealed interface Intent {
     record Unarchive(String id) implements Intent {}
 
     /**
-     * The fact of a stale record written again as user with the same value: "doğruladım" (ADR-0022
-     * #22).
-     */
-    record Verify(String entity, String key, String value, String env) implements Intent {}
-
-    /**
      * The list of {@code screen}; only the answer of its latest {@code seq} is shown. {@code
      * source} and {@code since} filter the activity and are null for the other screens.
      */
@@ -73,4 +67,10 @@ sealed interface Intent {
     record Reject(String proposal, @Nullable String note) implements Review {}
 
     record Revert(String batch) implements Review {}
+
+    /**
+     * "doğruladım" (ADR-0022 #22): the server writes fact {@code fact}'s stored value again as
+     * user; only the id goes, {@code entity} and {@code key} name it in the message.
+     */
+    record Verify(String fact, String entity, String key) implements Review {}
 }

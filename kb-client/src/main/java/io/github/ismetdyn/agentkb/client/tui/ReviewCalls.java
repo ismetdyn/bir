@@ -48,6 +48,10 @@ final class ReviewCalls {
                 EditAnswer answer = api.reject(reject.proposal(), reject.note());
                 yield () -> state.written(intent, answer.batch(), 0);
             }
+            case Intent.Verify verify -> {
+                EditAnswer answer = api.verify(verify.fact());
+                yield () -> state.written(intent, answer.batch(), 0);
+            }
             case Intent.Revert revert -> {
                 RevertAnswer answer = api.revert(revert.batch());
                 yield () -> review.reverted(answer);

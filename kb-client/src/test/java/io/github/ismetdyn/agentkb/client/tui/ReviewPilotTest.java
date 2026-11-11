@@ -8,6 +8,7 @@ import dev.tamboui.tui.event.KeyCode;
 import dev.tamboui.tui.pilot.Pilot;
 import io.github.ismetdyn.agentkb.client.ApiStub;
 import java.io.IOException;
+import java.time.Duration;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -40,11 +41,12 @@ class ReviewPilotTest {
                 .answer("GET", "/api/v1/schema", 200, contract("schema-answer.json"))
                 .answer("GET", "/api/v1/entities", 200, contract("entity-list-answer.json"))
                 .answer("GET", APP, 200, contract("entity-answer.json"))
-                .answer("POST", APP + "/facts", 200, contract("write-answer.json"))
+                .answer("POST", "/api/v1/facts/01KBTESTFACT1/verify", 200, edit)
                 .answer("GET", "/api/v1/conflicts", 200, contract("conflicts-answer.json"))
                 .answer("POST", "/api/v1/conflicts/" + CONFLICT + "/resolve", 200, edit)
                 .answer("GET", "/api/v1/proposals", 200, HOSTILE_PROPOSALS)
                 .answer("POST", "/api/v1/proposals/P1/reject", 200, edit)
+                .answer("POST", "/api/v1/proposals/P1/accept", 200, edit)
                 .answer("GET", "/api/v1/activity", 200, contract("activity-answer.json"))
                 .answer("GET", "/api/v1/activity/" + BLOCKED, 200, contract("batch-answer.json"))
                 .answer("GET", "/api/v1/activity/" + FREE, 200, FREE_BATCH)
@@ -107,9 +109,9 @@ class ReviewPilotTest {
             Pilot pilot = tui.pilot();
 
             pilot.press('l');
-            tui.awaitScreen("blocked: revert the later batches first: 01KBTESTBATCH00000000000010");
+            tui.awaitScreen("blocked: the server says this batch cannot be reverted");
             pilot.press('z');
-            tui.awaitScreen("revert: revert the later batches first");
+            tui.awaitScreen("revert these later batches first: 01KBTESTBATCH00000000000010");
 
             pilot.press('j');
             tui.awaitScreen("revertible: z reverts it");
@@ -145,7 +147,44 @@ class ReviewPilotTest {
     }
 
     @Test
-    void verifying_a_stale_fact_writes_the_same_value_as_user() throws Exception {
+    void accept_goes_out_after_the_question_with_an_empty_body() throws Exception {
+        try (PilotHarness tui = PilotHarness.on(stub())) {
+            tui.awaitScreen("ornek-app-01  Server");
+            Pilot pilot = tui.pilot();
+
+            pilot.press('p');
+            tui.awaitScreen("  ornek-app-00 kapandı");
+            pilot.press('y');
+            tui.awaitScreen("[ Accept ]");
+            pilot.press(KeyCode.RIGHT);
+            pilot.press(KeyCode.ENTER);
+
+            tui.awaitScreen("accepted proposal P1");
+            assertThat(lastPost(tui).rawPath()).isEqualTo("/api/v1/proposals/P1/accept");
+            assertThat(lastPost(tui).body()).isEqualTo("{}");
+        }
+    }
+
+    /** As for a record: a batch the selection passed over while another loaded is not asked for. */
+    @Test
+    void a_batch_passed_over_while_loading_is_not_requested() throws Exception {
+        ApiStub slow = stub().delay("GET", "/api/v1/activity/" + BLOCKED, Duration.ofMillis(600));
+        try (PilotHarness tui = PilotHarness.on(slow)) {
+            tui.awaitScreen("ornek-app-01  Server");
+            tui.pilot().press('l');
+            tui.await(() -> requested(slow, BLOCKED) == 1, "the first batch not asked for");
+
+            tui.pilot().press('j');
+            tui.pilot().press('k');
+
+            tui.await(() -> requested(slow, BLOCKED) == 2, "the first batch not asked again");
+            tui.awaitScreen("later batches first");
+            assertThat(requested(slow, FREE)).isZero();
+        }
+    }
+
+    @Test
+    void verifying_a_stale_fact_sends_only_its_id() throws Exception {
         try (PilotHarness tui = PilotHarness.on(stub())) {
             tui.awaitScreen("ornek-app-01  Server");
             Pilot pilot = tui.pilot();
@@ -158,12 +197,15 @@ class ReviewPilotTest {
             pilot.press(KeyCode.ENTER);
 
             tui.awaitScreen("verified ip on ornek-app-01; batch 01KBTESTBATCH0000000000000Z");
-            assertThat(lastPost(tui).rawPath()).isEqualTo(APP + "/facts");
-            assertThat(lastPost(tui).body())
-                    .isEqualTo(
-                            "{\"facts\": [{\"key\": \"ip\", \"value\": \"192.0.2.21\","
-                                    + " \"env\": \"prod\"}]}");
+            assertThat(lastPost(tui).rawPath()).isEqualTo("/api/v1/facts/01KBTESTFACT1/verify");
+            assertThat(lastPost(tui).body()).isEqualTo("{}");
         }
+    }
+
+    private static long requested(ApiStub server, String batch) {
+        return server.requests().stream()
+                .filter(r -> r.rawPath().equals("/api/v1/activity/" + batch))
+                .count();
     }
 
     private static ApiStub.Request lastPost(PilotHarness tui) {

@@ -79,6 +79,10 @@ araçlar kabul edildi: TamboUI 0.6.0 BOM + `tamboui-toolkit` + `tamboui-jline3-b
     olur. `kb revert` böyle bir partiyi ipucuyla reddeder.
 18. **Ret notu:** `kb reject -m "<not>"` notu öneriye `review_note` olarak yazılır (secret kontrolü ve uzunluk sınırından
     geçer). Zaten arşivli kaydı yeniden arşivlemek veya arşivli olmayanı arşivden çıkarmak ipuçlu ret döner.
+19. **Id ile doğrulama (H8b, lider kararı 2026-11-11):** "doğruladım" `POST /facts/{id}/verify` ile yalnız fact id'si
+    gönderir; sunucu açık fact'in saklı anahtar, değer ve ortamını `WriteService` üzerinden `user` olarak yeniden yazar
+    (ADR-0022 #22; tek parti, Episode yok, `kb revert --batch` geri alır). İstemcinin ekranda temizlediği değer
+    geri gönderilmez. Kapalı ya da çelişki bekleyen fact ipuçlu ret döner.
 
 ### Lider kararları
 - **Toplam boyut:** üst sınır yok, yalnız boş disk alanı (`usableSpace`) kontrolü (tek kullanıcı, yerel disk).

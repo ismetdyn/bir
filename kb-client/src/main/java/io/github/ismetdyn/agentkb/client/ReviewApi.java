@@ -12,9 +12,9 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * The REST calls of the review screens of {@code kb tui} (docs/CLIENTS.md §1, §3): conflicts,
- * proposals, activity with revert, and stale, as kb-api records. As KbApi: every call goes through
- * JsonApi, so its text comes back without control characters and a refusal is a KbException with
- * the server's error and hint; no call reaches a secret value (invariant 2).
+ * proposals, activity with revert, and stale with verify, as kb-api records. As KbApi: every call
+ * goes through JsonApi, so its text comes back without control characters and a refusal is a
+ * KbException with the server's error and hint; no call reaches a secret value (invariant 2).
  */
 public final class ReviewApi {
 
@@ -32,8 +32,18 @@ public final class ReviewApi {
     }
 
     /** The server of {@code AGENTKB_URL}, which must name this machine (SecretApi.serverUrl). */
-    public static ReviewApi fromEnvironment(Duration timeout) {
-        return new ReviewApi(SecretApi.serverUrl(), timeout);
+    public ReviewApi(Duration timeout) {
+        this(SecretApi.serverUrl(), timeout);
+    }
+
+    /**
+     * "doğruladım": only the fact id goes; the server writes the value it stores again as user
+     * (ADR-0025 decision 19), so no value kb shows cleaned is ever sent back.
+     */
+    public EditAnswer verify(String fact) {
+        return Json.toRecord(
+                api.post("/api/v1/facts/" + RequestText.segment(fact) + "/verify", "{}"),
+                EditAnswer.class);
     }
 
     public ConflictsAnswer conflicts(int limit) {

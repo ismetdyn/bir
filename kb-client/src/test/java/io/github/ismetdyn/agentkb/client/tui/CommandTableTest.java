@@ -8,12 +8,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import dev.tamboui.tui.event.KeyCode;
 import dev.tamboui.tui.event.KeyEvent;
 import io.github.ismetdyn.agentkb.client.tui.Mode.Focus;
+import io.github.ismetdyn.agentkb.client.tui.Mode.Screen;
 import java.util.List;
-import java.util.function.Supplier;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
 /**
@@ -107,31 +106,35 @@ class CommandTableTest {
                 : KeyEvent.ofChar(command.key().codePointAt(0));
     }
 
-    static Stream<Arguments> reviewCommands() {
-        return Stream.of(
-                Arguments.of("accept-new", (Supplier<TuiState>) ReviewSamples::conflicts),
-                Arguments.of("keep-old", (Supplier<TuiState>) ReviewSamples::conflicts),
-                Arguments.of("accept", (Supplier<TuiState>) ReviewSamples::proposals),
-                Arguments.of("reject", (Supplier<TuiState>) ReviewSamples::proposals),
-                Arguments.of("filter", (Supplier<TuiState>) ReviewSamples::activity));
+    /** Every command with a key, on the screen it works on (records for every-screen ones). */
+    static Stream<Command> everyKeyedCommand() {
+        return Commands.ALL.stream().filter(command -> !command.key().isEmpty());
     }
 
-    /** The same rule on the review screens: a key and its palette row open the same dialog. */
+    /**
+     * noteapp's rule for the whole table: on its screen a key and its palette row send the same,
+     * open the same dialog and say the same; a blocked one says why both ways and the palette
+     * stays.
+     */
     @ParameterizedTest(name = "{0}")
-    @MethodSource("reviewCommands")
-    void a_review_key_and_its_palette_row_do_the_same(String id, Supplier<TuiState> screen) {
-        Command command =
-                Commands.ALL.stream().filter(c -> c.id().equals(id)).findFirst().orElseThrow();
-        TuiState byKey = screen.get();
-        TuiState byPalette = screen.get();
+    @MethodSource("everyKeyedCommand")
+    void every_key_and_its_palette_row_do_the_same_on_its_screen(Command command) {
+        Screen screen = command.on() == null ? Screen.RECORDS : command.on();
+        TuiState byKey = ReviewSamples.on(screen);
+        TuiState byPalette = ReviewSamples.on(screen);
+        boolean runs = command.why(byKey) == null;
 
-        byKey.onKey(keyOf(command));
+        List<Intent> keyed = byKey.onKey(keyOf(command));
         byPalette.onKey(key(':'));
-        type(byPalette, id);
-        byPalette.onKey(key(KeyCode.ENTER));
+        type(byPalette, command.id());
+        assertThat(byPalette.palette.rows().get(0)).isEqualTo(command);
+        List<Intent> paletted = byPalette.onKey(key(KeyCode.ENTER));
 
-        assertThat(byPalette.mode.focus()).isEqualTo(byKey.mode.focus()).isNotEqualTo(Focus.LIST);
+        assertThat(paletted).isEqualTo(keyed);
+        assertThat(byPalette.mode.message()).isEqualTo(byKey.mode.message());
+        assertThat(byPalette.mode.screen()).isEqualTo(byKey.mode.screen());
         assertThat(byPalette.forms.question()).isEqualTo(byKey.forms.question());
         assertThat(byPalette.forms.form() == null).isEqualTo(byKey.forms.form() == null);
+        assertThat(byPalette.mode.focus()).isEqualTo(runs ? byKey.mode.focus() : Focus.PALETTE);
     }
 }

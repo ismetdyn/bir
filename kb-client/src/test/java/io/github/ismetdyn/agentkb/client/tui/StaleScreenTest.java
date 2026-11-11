@@ -1,17 +1,14 @@
 package io.github.ismetdyn.agentkb.client.tui;
 
-import static io.github.ismetdyn.agentkb.client.tui.ReviewSamples.load;
+import static io.github.ismetdyn.agentkb.client.tui.ReviewSamples.stale;
 import static io.github.ismetdyn.agentkb.client.tui.TuiSamples.APP;
 import static io.github.ismetdyn.agentkb.client.tui.TuiSamples.entity;
 import static io.github.ismetdyn.agentkb.client.tui.TuiSamples.key;
-import static io.github.ismetdyn.agentkb.client.tui.TuiSamples.ready;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import dev.tamboui.tui.event.KeyCode;
 import io.github.ismetdyn.agentkb.api.EntityAnswer;
-import io.github.ismetdyn.agentkb.api.SearchAnswer;
 import io.github.ismetdyn.agentkb.client.tui.Mode.Focus;
-import io.github.ismetdyn.agentkb.client.tui.Mode.Screen;
 import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -22,24 +19,6 @@ import org.junit.jupiter.api.Test;
  * or one waiting as a conflict is not verified here.
  */
 class StaleScreenTest {
-
-    private static final SearchAnswer STALE =
-            new SearchAnswer(
-                    List.of(
-                            new SearchAnswer.Hit(
-                                    APP, "Server", "current", false, "ip: 192.0.2.21 @prod")),
-                    0);
-
-    private static TuiState stale(EntityAnswer record) {
-        TuiState state = ready();
-        Intent.LoadReview load = load(state.onKey(key('s')));
-        assertThat(load.screen()).isEqualTo(Screen.STALE);
-        state.detail.forget();
-        assertThat(state.review.loaded(state.review.stale, load.seq(), STALE.hits(), 0))
-                .containsExactly(new Intent.Open(APP));
-        state.entityLoaded(APP, record);
-        return state;
-    }
 
     @Test
     void v_asks_first_and_writes_the_same_value_as_user() {
@@ -52,7 +31,7 @@ class StaleScreenTest {
         state.onKey(key('v'));
         state.onKey(key(KeyCode.RIGHT));
         assertThat(state.onKey(key(KeyCode.ENTER)))
-                .containsExactly(new Intent.Verify(APP, "ip", "192.0.2.21", "prod"));
+                .containsExactly(new Intent.Verify("F1", APP, "ip"));
     }
 
     @Test

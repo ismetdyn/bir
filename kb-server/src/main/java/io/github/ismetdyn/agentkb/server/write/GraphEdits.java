@@ -8,12 +8,12 @@ import java.util.function.Consumer;
 import org.jspecify.annotations.Nullable;
 
 /**
- * The user's edits of existing records from REST (CLIENTS §1, ADR-0025 decisions 9-12 and 15-18):
- * close a fact or relation, edit or (un)archive an entity, resolve a conflict, accept or reject a
- * proposal. Each is one transaction under the writer lock and one batch of its own with no Episode
- * (decision 9), so {@code kb revert --batch} undoes it. Only {@link WriteService} creates it and
- * hands it out through {@link WriteService#edits()}: the single writer stays the one entry
- * (invariant 1).
+ * The user's edits of existing records from REST (CLIENTS §1, ADR-0025 decisions 9-12 and 15-19):
+ * close or verify a fact, close a relation, edit or (un)archive an entity, resolve a conflict,
+ * accept or reject a proposal. Each is one transaction under the writer lock and one batch of its
+ * own with no Episode (decision 9), so {@code kb revert --batch} undoes it. Only {@link
+ * WriteService} creates it and hands it out through {@link WriteService#edits()}: the single writer
+ * stays the one entry (invariant 1).
  *
  * @see WriteRejectedException for every refused edit; nothing was written
  */
@@ -38,6 +38,15 @@ public final class GraphEdits {
     /** Closes an open fact (valid_to and closed_batch; decision 10). */
     public EditResult closeFact(String factId) {
         return edit(graph -> FactEdits.closeFact(graph, factId));
+    }
+
+    /**
+     * Writes the stored key, value and env of an open fact again as user (ADR-0022 decision 22,
+     * ADR-0025 decision 19): a lower source's fact is replaced, the user's own is seen again. A
+     * closed fact or one waiting as a conflict is refused.
+     */
+    public EditResult verifyFact(String factId) {
+        return edit(graph -> FactEdits.verify(graph, schema, factId));
     }
 
     /** Closes an open relation between two entities, found by its edge id. */

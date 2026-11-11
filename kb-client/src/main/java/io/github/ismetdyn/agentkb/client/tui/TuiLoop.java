@@ -195,11 +195,6 @@ final class TuiLoop implements EventHandler, Renderer, AutoCloseable {
                 EditAnswer answer = api.unarchive(unarchive.id());
                 yield () -> state.written(intent, answer.batch(), 0);
             }
-            case Intent.Verify verify -> {
-                WriteAnswer answer =
-                        api.setFact(verify.entity(), verify.key(), verify.value(), verify.env());
-                yield () -> state.written(intent, answer.batch(), answer.conflicts().size());
-            }
             case Intent.Review call -> ReviewCalls.request(review, state, call);
             case Intent.Quit quit -> List::of;
         };
