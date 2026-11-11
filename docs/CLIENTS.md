@@ -94,14 +94,14 @@ Risk: henüz 0.x sürümü. TUI ince bir istemci olduğu için gerekirse Go/Bubb
 | Arama + detay | `/`, `↵`, `t` | Yazarken arama (`GET /search`), aramasız gözatma (`GET /entities`), `t` sıradaki tür (şemadan), detay paneli |
 | Düzenleme | `e`, `a`, `r` | Form; fact anahtarı ve ilişki türü `GET /schema`'dan seçilir, değeri sunucu doğrular |
 | Arşiv | `d`, `u` | Onaylı (varsayılan Vazgeç; `←`/`n` Vazgeç, `→`/`y` Arşivle, `Tab` seçimi değiştirmez); onay açıldığı kaydı arşivler; `u` arşivden çıkarır |
-| Çelişkiler | `c` | Yan yana değer, kaynak, tarih; kabul/ret |
-| Öneriler | `p` | Fark görünümü; kabul/ret |
-| Aktivite | `l` | Kaynağa göre filtre; partiyi geri alma |
-| Bayat | `s` | Doğrulanacaklar; "doğruladım" ile `observed_at` tazelenir |
+| Çelişkiler | `c`; `n`, `o` | Yan yana güncel \| bekleyen değer, kaynak, tarih; `n` accept-new, `o` keep-old (onaylı) |
+| Öneriler | `p`; `y`, `x` | Bütün durumlar, açıklar önce; içerik, kanıt, ret notu; `y` kabul, `x` notlu ret (onaylı) |
+| Aktivite | `l`; `f`, `z` | Parti listesi, `f` kaynak/zaman filtresi, partinin değişiklikleri; `z` geri alma (onaylı) |
+| Bayat | `s`; `v` | Doğrulanacaklar; `v` "doğruladım": seçili fact'in aynı değeri `user` olarak yeniden yazılır (onaylı) |
 | Sinyaller | `g` | Açık sinyaller ve "Atılanlar" (hiçbir şey üretmeden kapananlar, nedeniyle); yeniden açınca küratör tekrar bakar |
 | Yardım, palet, çıkış | `?`, `:`, `q` | Tuşlar ve palet aynı komut tablosundan; `Ctrl+C` her yerde çıkar |
 
-H8a'da çıkanlar (arama, detay, düzenleme, arşiv; `c p l s g` H8b ve sonrası):
+H8a'da çıkanlar (arama, detay, düzenleme, arşiv; `c p l s` H8b'de, `g` F4'te):
 
 - **Yerleşim:** üstte durum satırı (`agentkb ●`, sunucuya ulaşılamıyorsa `○ unreachable`; `[type: …]`; arama metni), solda
   liste, sağda seçili kaydın detayı (`GET /entities/{id}` JSON), altta ileti satırı ve odağa göre tuş ipuçları. Seçim
@@ -123,6 +123,32 @@ H8a'da çıkanlar (arama, detay, düzenleme, arşiv; `c p l s g` H8b ve sonrası
   (virgüllü alias bölünmez), bir alan yeni alias içindir; boşaltılan alan o alias'ı düşürür. Bir çağrı en çok 10 sn bekler.
 - **Komut paleti:** `:` ile açılır, yazdıkça süzer (tam id önce), çalışamayan komut soluk ve nedenli (`no record
   selected`, `archived already`, `not archived`, `the schema is not loaded`); `reload` yalnız palette.
+- **İnceleme ekranları (H8b):** `c`, `p`, `l`, `s` ekranı değiştirir ve listesini yeniden ister; `Esc` kayıtlara döner
+  (liste yeniden yüklenir), palette `records`. Her ekran solda sunucunun sırasıyla liste (`limit=500`, `more` satırı),
+  sağda seçimin detayı; `↵` detaya geçer, orada `↑↓` kaydırır. Kayıt komutları (`/ t e a r d u`) yalnız kayıt
+  ekranında, ekran komutları yalnız kendi ekranında çalışır; başka yerde nedenli reddedilir (`only on the records
+  screen (Esc)`). Yalnız son istenen listenin ve seçili partinin cevabı gösterilir.
+  - **Çelişkiler** (`GET /conflicts`): solda "Current" (sunucunun `current` değerleri; kaynak ve gün kaydın JSON
+    görünümündeki aynı anahtar, ortam ve değerli açık fact'ten), sağda "Pending" (değer işaretli, kaynak, gün).
+    `n`/`o` → `POST /conflicts/{id}/resolve` `accept-new`/`keep-old` (ADR-0025 karar 11).
+  - **Öneriler** (`GET /proposals`): açık/kabul/ret hepsi; gözden geçirilmiş olan soluk ve `[accepted]`/`[rejected]`.
+    Detayda içerik, kanıt ve not satır satır, girintili. API eski değeri vermediği için "fark" yok. `y` →
+    `POST …/accept`; `x` onay diyaloğunda not alır (harfler, `y`/`n` dahil, nottur; boş not gönderilmez) →
+    `POST …/reject` `{note}`. Açık olmayan öneri için `accepted already`/`rejected already`.
+  - **Aktivite** (`GET /activity?source=&since=`): satır başına saat, kaynaklar, `+açılan −kapanan ~değişen`,
+    kayıtlar; durum satırında `[source: …] [since: …]`. `f` formu filtreyi yazar (boş = hepsi; sunucu denetler, ret
+    ileti satırında). Seçili parti `GET /activity/{batch}` ile gelir: değişiklikler, `revertible: z reverts it` ya
+    da kırmızı `blocked: revert the later batches first: <partiler>` / şema kabulü hiç geri alınmaz. `z` yalnız
+    `revertible` iken soru açar; soru açılan/kapanan/değişen sayısını önceden söyler; sonuç
+    `reverted batch <id>: N deleted, M reopened` (+ silinen secret değeri sayısı).
+  - **Bayat** (`GET /stale`): sunucunun bayat satırları arama satırı gibi işaretli; sağda kaydın bütün fact'leri,
+    son görülme günüyle (`seen <gün>`). `↵` sonra `↑↓` fact seçer; `v` seçili fact'in anahtar/değer/ortamını
+    `POST /entities/{id}/facts` ile `user` olarak yeniden yazar (ADR-0022 #22: düşük kaynaklı fact kapanıp aynı
+    değerle `user` fact'i açılır, `user`'ınki tazelenir). Kapalı fact (`a closed fact is history`) ve çelişki
+    bekleyen fact (`it waits as a conflict; c resolves it`) doğrulanmaz.
+  - **Onay:** her yazma (`n o y x z v`, arşiv gibi) bir sorudan geçer; `Vazgeç` seçili başlar, `←`/`n` Vazgeç,
+    `→`/`y` yazma düğmesi (notlu soruda yalnız oklar), `Tab` seçimi değiştirmez, `Esc` vazgeçer. Soru açıldığı
+    kaydı yazar; yazmadan sonra parti ve geri alma komutu ileti satırında yazar, ekranın listesi yeniden yüklenir.
 - Sunucudan gelen her metin kontrol ve bidi karakterlerinden arındırılmış ve ekranda tek satırdır (satır sonu ve sekme
   boşluk olur; formda gösterilen değer de böyle, gönderilen değer değişmez).
 

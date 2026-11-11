@@ -64,7 +64,7 @@ final class EntityLines {
     }
 
     /** A closed fact faded with its end; a status other than ok marked, in red while current. */
-    private static Line fact(EntityAnswer.Fact fact) {
+    static Line fact(EntityAnswer.Fact fact) {
         boolean closed = fact.validTo() != null;
         boolean marked = !OK.equals(fact.status());
         String target = fact.target() == null ? "" : " → " + fact.target();
@@ -109,7 +109,7 @@ final class EntityLines {
     }
 
     /** The day of an ISO-8601 time; a shorter text (an imported record's) as it is. */
-    private static String date(@Nullable String time) {
+    static String date(@Nullable String time) {
         if (time == null) {
             return "";
         }

@@ -10,11 +10,14 @@ import dev.tamboui.toolkit.element.Element;
 import dev.tamboui.toolkit.element.RenderContext;
 import dev.tamboui.toolkit.elements.TextElement;
 import io.github.ismetdyn.agentkb.client.tui.Mode.Focus;
+import io.github.ismetdyn.agentkb.client.tui.Mode.Screen;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Draws a TuiState (noteapp layout, docs/CLIENTS.md §3): a status line, the list on the left and
- * the record on the right (Panels), a message line and the key hints of the focus; a form, the
- * archive question, the help and the palette as a dialog over it (Dialogs). It decides nothing.
+ * the record on the right (Panels; ReviewPanels on a review screen), a message line and the key
+ * hints of the focus; a form, a question, the help and the palette as a dialog over it (Dialogs).
+ * It decides nothing.
  */
 final class TuiView {
 
@@ -28,15 +31,22 @@ final class TuiView {
 
     static void render(TuiState state, Frame frame) {
         Rect area = frame.area();
+        int height = area.height() - CHROME;
+        boolean records = state.mode.screen() == Screen.RECORDS;
         column(
                         status(state).length(1),
                         row(
-                                        Panels.list(state, area.height() - CHROME)
+                                        (records
+                                                        ? Panels.list(state, height)
+                                                        : ReviewPanels.list(state, height))
                                                 .percent(LIST_SHARE),
-                                        Panels.detail(state).fill())
+                                        (records
+                                                        ? Panels.detail(state)
+                                                        : ReviewPanels.detail(state, height))
+                                                .fill())
                                 .fill(),
                         message(state).length(1),
-                        text(hints(state.mode.focus())).dim().ellipsis().length(1))
+                        text(hints(state)).dim().ellipsis().length(1))
                 .render(frame, area, RenderContext.empty());
         Element dialog = Dialogs.over(state, area.width());
         if (dialog != null) {
@@ -45,14 +55,27 @@ final class TuiView {
     }
 
     private static TextElement status(TuiState state) {
+        String server = "agentkb " + (state.mode.isServerUp() ? "● " : "○ unreachable ") + GAP;
+        Screen screen = state.mode.screen();
+        if (screen != Screen.RECORDS) {
+            Activity activity = state.review.activity;
+            String filter =
+                    screen == Screen.ACTIVITY
+                            ? GAP
+                                    + "[source: "
+                                    + shown(activity.source())
+                                    + "]  [since: "
+                                    + shown(activity.since())
+                                    + "]"
+                            : "";
+            return text(server + "[" + screen.label() + "]" + filter).bold().ellipsis();
+        }
         String query = state.listing.query();
         boolean searching = state.mode.focus() == Focus.SEARCH;
         String search =
                 searching || !query.isEmpty() ? "/ " + query + (searching ? CURSOR : "") : "";
         String type = state.listing.type();
-        return text("agentkb "
-                        + (state.mode.isServerUp() ? "● " : "○ unreachable ")
-                        + GAP
+        return text(server
                         + "[type: "
                         + (type == null ? "all" : Keys.flat(type))
                         + "]"
@@ -68,26 +91,45 @@ final class TuiView {
         return state.mode.isError() ? line.red() : line.green();
     }
 
-    /** The keys of the focus; in the list and the detail, from the command table. */
-    private static String hints(Focus focus) {
-        return switch (focus) {
-            case LIST -> "↑↓ move  " + commandHints();
-            case DETAIL -> "↑↓ scroll  Esc back  " + commandHints();
+    /** The keys of the focus; in the list and the detail, the screen's from the command table. */
+    private static String hints(TuiState state) {
+        return switch (state.mode.focus()) {
+            case LIST, DETAIL -> browseHints(state.mode.screen(), state.mode.focus());
             case SEARCH -> "type to search  ↑↓ move  ↵ to the list  Esc clear/back  Ctrl+C quit";
             case FORM -> "Tab next field  ↑↓ pick from the schema  ↵ save  Esc cancel";
-            case CONFIRM -> "←→ choose  ↵ confirm  Esc cancel";
+            case CONFIRM ->
+                    (state.forms.question().note() == null ? "" : "type the note  ")
+                            + "←→ choose  ↵ confirm  Esc cancel";
             case HELP -> "Esc close";
             case PALETTE -> "type to filter  ↑↓ choose  ↵ run  Esc close";
         };
     }
 
-    private static String commandHints() {
+    private static String browseHints(Screen screen, Focus focus) {
+        String move;
+        if (focus == Focus.LIST) {
+            move = screen == Screen.RECORDS ? "↑↓ move  " : "↑↓ move  Esc records  ";
+        } else {
+            move =
+                    screen == Screen.STALE
+                            ? "↑↓ choose the fact  Esc back  "
+                            : "↑↓ scroll  Esc back  ";
+        }
+        return move + commandHints(screen);
+    }
+
+    /** The keyed commands of {@code screen} and of every screen. */
+    private static String commandHints(Screen screen) {
         StringBuilder hints = new StringBuilder();
         for (Command command : Commands.ALL) {
-            if (!command.key().isEmpty()) {
+            if (!command.key().isEmpty() && (command.on() == null || command.on() == screen)) {
                 hints.append(command.key()).append(' ').append(command.id()).append(GAP);
             }
         }
         return hints.toString().strip();
+    }
+
+    private static String shown(@Nullable String filter) {
+        return filter == null ? "all" : Keys.flat(filter);
     }
 }

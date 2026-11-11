@@ -28,7 +28,8 @@ class ArchiveQuestionTest {
 
         assertThat(state.onKey(key('d'))).isEmpty();
         assertThat(state.mode.focus()).isEqualTo(Focus.CONFIRM);
-        assertThat(state.forms.question()).isEqualTo(new Forms.Question(APP, false));
+        assertThat(state.forms.question().action()).isEqualTo(new Intent.Archive(APP));
+        assertThat(state.forms.question().chosen()).isFalse();
         assertThat(state.onKey(key(KeyCode.ENTER))).isEmpty();
         assertThat(state.mode.focus()).isEqualTo(Focus.LIST);
 
@@ -54,15 +55,15 @@ class ArchiveQuestionTest {
         state.onKey(key('d'));
 
         state.onKey(key(KeyCode.TAB));
-        assertThat(state.forms.question().archive()).isFalse();
+        assertThat(state.forms.question().chosen()).isFalse();
         state.onKey(key('y'));
-        assertThat(state.forms.question().archive()).isTrue();
+        assertThat(state.forms.question().chosen()).isTrue();
         state.onKey(key('n'));
-        assertThat(state.forms.question().archive()).isFalse();
+        assertThat(state.forms.question().chosen()).isFalse();
         state.onKey(key(KeyCode.RIGHT));
-        assertThat(state.forms.question().archive()).isTrue();
+        assertThat(state.forms.question().chosen()).isTrue();
         state.onKey(key(KeyCode.LEFT));
-        assertThat(state.forms.question().archive()).isFalse();
+        assertThat(state.forms.question().chosen()).isFalse();
     }
 
     /** CWE-367: the answer is about the record the question named, whatever the list did since. */
@@ -104,6 +105,6 @@ class ArchiveQuestionTest {
 
         assertThat(type(state, "qe")).isEmpty();
         assertThat(state.mode.focus()).isEqualTo(Focus.CONFIRM);
-        assertThat(state.forms.question().id()).isEqualTo(APP);
+        assertThat(state.forms.question().action()).isEqualTo(new Intent.Archive(APP));
     }
 }

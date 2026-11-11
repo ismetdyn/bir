@@ -65,7 +65,7 @@ final class Panels {
                 .borderColor(border(state, Focus.DETAIL));
     }
 
-    private static TextElement row(Listing.Row row, boolean selected) {
+    static TextElement row(Listing.Row row, boolean selected) {
         TextElement line =
                 text(Keys.flat(
                                 (row.faded() ? "○ " : "● ")
@@ -83,7 +83,7 @@ final class Panels {
         return selected ? line.reversed() : line;
     }
 
-    private static Color border(TuiState state, Focus... panel) {
+    static Color border(TuiState state, Focus... panel) {
         Focus shown = state.mode.isOverlay() ? state.mode.back() : state.mode.focus();
         for (Focus focus : panel) {
             if (focus == shown) {

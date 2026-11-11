@@ -6,7 +6,7 @@ import java.util.ArrayList;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
 
-/** The edit (e), fact (a) and relation (r) forms, each with the id Forms gives it. */
+/** The edit (e), fact (a), relation (r) and activity filter (f) forms, each with its own id. */
 final class FormTemplates {
 
     private FormTemplates() {}
@@ -73,5 +73,28 @@ final class FormTemplates {
                 "Add a relation from " + id,
                 f -> new Intent.AddRelation(id, f.get(0).value(), f.get(1).value(), form),
                 List.of(new Field("type", "", types), new Field("target", "", List.of())));
+    }
+
+    /**
+     * The activity filter as it stands; Enter sets it and asks for the batches again (the form
+     * closes at once, a refusal shows in the message line). Empty filters nothing; the server
+     * checks the source and the ISO-8601 time.
+     */
+    static Form filter(long form, Review review) {
+        Activity activity = review.activity;
+        return new Form(
+                form,
+                "Filter the activity (empty: all)",
+                f -> {
+                    activity.filter(f.get(0).value(), f.get(1).value());
+                    return review.load(Mode.Screen.ACTIVITY);
+                },
+                List.of(
+                        new Field("source", orEmpty(activity.source()), List.of()),
+                        new Field("since (ISO-8601)", orEmpty(activity.since()), List.of())));
+    }
+
+    private static String orEmpty(@Nullable String text) {
+        return text == null ? "" : text;
     }
 }

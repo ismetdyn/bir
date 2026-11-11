@@ -14,6 +14,12 @@ sealed interface Intent {
         long form();
     }
 
+    /**
+     * A call of a review screen (ReviewCalls makes it): its list, a batch's changes and the writes
+     * its questions send.
+     */
+    sealed interface Review extends Intent {}
+
     record Quit() implements Intent {}
 
     record LoadSchema() implements Intent {}
@@ -42,4 +48,29 @@ sealed interface Intent {
     record Archive(String id) implements Intent {}
 
     record Unarchive(String id) implements Intent {}
+
+    /**
+     * The fact of a stale record written again as user with the same value: "doğruladım" (ADR-0022
+     * #22).
+     */
+    record Verify(String entity, String key, String value, String env) implements Intent {}
+
+    /**
+     * The list of {@code screen}; only the answer of its latest {@code seq} is shown. {@code
+     * source} and {@code since} filter the activity and are null for the other screens.
+     */
+    record LoadReview(Mode.Screen screen, long seq, @Nullable String source, @Nullable String since)
+            implements Review {}
+
+    /** {@code GET /activity/{batch}}: the batch's changes and whether it can be reverted now. */
+    record OpenBatch(String batch) implements Review {}
+
+    /** {@code resolution} is accept-new or keep-old. */
+    record Resolve(String conflict, String resolution) implements Review {}
+
+    record Accept(String proposal) implements Review {}
+
+    record Reject(String proposal, @Nullable String note) implements Review {}
+
+    record Revert(String batch) implements Review {}
 }

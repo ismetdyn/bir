@@ -10,6 +10,7 @@ import dev.tamboui.tui.pilot.Pilot;
 import dev.tamboui.tui.pilot.TuiTestRunner;
 import io.github.ismetdyn.agentkb.client.ApiStub;
 import io.github.ismetdyn.agentkb.client.KbApi;
+import io.github.ismetdyn.agentkb.client.ReviewApi;
 import java.io.IOException;
 import java.time.Duration;
 import java.util.concurrent.TimeUnit;
@@ -37,7 +38,7 @@ final class PilotHarness implements AutoCloseable {
     private final TuiLoop loop;
     private final ApiStub server;
 
-    private PilotHarness(KbApi api, ApiStub server) throws Exception {
+    private PilotHarness(String base, ApiStub server) throws Exception {
         this.server = server;
         screen = new ScreenBackend(COLUMNS, ROWS);
         TuiConfig config =
@@ -51,7 +52,9 @@ final class PilotHarness implements AutoCloseable {
                         .noTick()
                         .backend(screen)
                         .build();
-        loop = new TuiLoop(api);
+        loop =
+                new TuiLoop(
+                        new KbApi(base, KbApi.INTERACTIVE), new ReviewApi(base, KbApi.INTERACTIVE));
         tui = TuiTestRunner.runTest(loop, loop, new Size(COLUMNS, ROWS), config);
         loop.start(tui.runner());
     }
@@ -77,12 +80,12 @@ final class PilotHarness implements AutoCloseable {
 
     /** The TUI against {@code server}, with the short timeout kb tui uses. */
     static PilotHarness on(ApiStub server) throws Exception {
-        return new PilotHarness(new KbApi(server.url(), KbApi.INTERACTIVE), server);
+        return new PilotHarness(server.url(), server);
     }
 
     /** The TUI against {@code base}, with an idle stub nobody calls. */
     static PilotHarness against(String base) throws Exception {
-        return new PilotHarness(new KbApi(base, KbApi.INTERACTIVE), new ApiStub());
+        return new PilotHarness(base, new ApiStub());
     }
 
     Pilot pilot() {

@@ -26,6 +26,7 @@ final class TuiState {
     final Detail detail = new Detail();
     final Forms forms = new Forms();
     final Palette palette = new Palette();
+    final Review review = new Review(mode, detail);
 
     /** The first requests: the schema and every entity. */
     List<Intent> start() {
@@ -55,6 +56,11 @@ final class TuiState {
                 return List.of(listing.setQuery(listing.query() + line));
             }
             case FORM -> forms.form().paste(line);
+            case CONFIRM -> {
+                if (forms.question().note() != null) {
+                    forms.note(forms.question().note() + line);
+                }
+            }
             case PALETTE -> palette.type(line);
             default -> {
                 // Nothing to type into.
@@ -88,7 +94,10 @@ final class TuiState {
         detail.loaded(id, answer);
     }
 
-    /** A write was saved: the form closes, the batch is named, the list and detail reload. */
+    /**
+     * A write was saved: the form closes, the batch is named, the screen's list and the detail
+     * reload.
+     */
     List<Intent> written(Intent cause, String batch, int conflicts) {
         mode.reach(true);
         if (cause instanceof Intent.FormWrite write && forms.isOpen(write.form())) {
@@ -105,7 +114,8 @@ final class TuiState {
                         + (conflicts > 0 ? "; " + conflicts + " waiting as a conflict" : ""),
                 false);
         detail.forget();
-        return List.of(listing.load(false));
+        Mode.Screen screen = mode.screen();
+        return List.of(screen == Mode.Screen.RECORDS ? listing.load(false) : review.load(screen));
     }
 
     /**
@@ -121,6 +131,12 @@ final class TuiState {
             case Intent.Open open when !detail.isWanted(open.id()) -> {
                 // The selection moved on.
             }
+            case Intent.LoadReview load when !review.isLatest(load) -> {
+                // A newer list was asked for.
+            }
+            case Intent.OpenBatch open when !review.activity.isWanted(open.batch()) -> {
+                // The selection moved on.
+            }
             case Intent.FormWrite write when forms.isOpen(write.form()) ->
                     forms.form().refuse(failure);
             default -> mode.say(failure, true);
@@ -134,6 +150,11 @@ final class TuiState {
             case Intent.AddRelation r -> "relation added to " + r.id();
             case Intent.Archive a -> "archived " + a.id();
             case Intent.Unarchive u -> "unarchived " + u.id();
+            case Intent.Resolve r ->
+                    "resolved conflict " + r.conflict() + " (" + r.resolution() + ")";
+            case Intent.Accept a -> "accepted proposal " + a.proposal();
+            case Intent.Reject r -> "rejected proposal " + r.proposal();
+            case Intent.Verify v -> "verified " + v.key() + " on " + v.entity();
             default -> "saved";
         };
     }

@@ -3,12 +3,13 @@ package io.github.ismetdyn.agentkb.client.tui;
 import dev.tamboui.tui.event.KeyCode;
 import dev.tamboui.tui.event.KeyEvent;
 import io.github.ismetdyn.agentkb.client.tui.Mode.Focus;
+import io.github.ismetdyn.agentkb.client.tui.Mode.Screen;
 import java.util.List;
 
 /**
  * What a key does in each focus (noteapp's rule): the list and the detail run the command table and
- * move; the search, a form and the palette take letters as text; the archive question starts on
- * Cancel; Esc steps back one level.
+ * move; the search, a form, the palette and a question's note take letters as text; a question
+ * starts on Cancel; Esc steps back one level.
  */
 final class FocusKeys {
 
@@ -17,11 +18,14 @@ final class FocusKeys {
     static List<Intent> browse(TuiState s, KeyEvent key) {
         Command command = Commands.find(Keys.token(key));
         if (command != null) {
-            return run(s, command);
+            return blocked(s, command) ? List.of() : command.run().apply(s);
         }
         int step = Keys.step(key);
         if (step == 0) {
             return back(s, key);
+        }
+        if (s.mode.screen() != Screen.RECORDS) {
+            return s.review.step(step);
         }
         if (s.mode.focus() == Focus.DETAIL) {
             s.detail.scrollBy(step);
@@ -30,11 +34,16 @@ final class FocusKeys {
         return s.listing.move(step, s.detail);
     }
 
-    /** Esc (or ← in the detail) steps back: from the detail to the list, then clears the search. */
+    /**
+     * Esc (or ← in the detail) steps back: from the detail to the list, from a review screen to the
+     * records, then clears the search.
+     */
     private static List<Intent> back(TuiState s, KeyEvent key) {
         boolean escape = key.isKey(KeyCode.ESCAPE);
         if (s.mode.focus() == Focus.DETAIL && (escape || key.isLeft())) {
             s.mode.go(Focus.LIST);
+        } else if (escape && s.mode.screen() != Screen.RECORDS) {
+            return Commands.records(s);
         } else if (escape && !s.listing.query().isEmpty()) {
             return List.of(s.listing.setQuery(""));
         }
@@ -68,6 +77,7 @@ final class FocusKeys {
         return List.of(s.listing.load(false));
     }
 
+    /** A write waits for its answer in the form; a filter closes it at once. */
     static List<Intent> form(TuiState s, KeyEvent key) {
         if (key.isKey(KeyCode.ESCAPE)) {
             s.forms.close();
@@ -75,27 +85,34 @@ final class FocusKeys {
             return List.of();
         }
         Intent submit = s.forms.form().onKey(key);
-        return submit == null ? List.of() : List.of(submit);
+        if (submit == null) {
+            return List.of();
+        }
+        if (!(submit instanceof Intent.FormWrite)) {
+            s.forms.close();
+            s.mode.close();
+        }
+        return List.of(submit);
     }
 
     /**
-     * ← or n choose Cancel, → or y Archive (Tab changes nothing: it is too easy to hit); only Enter
-     * on "Archive" archives, and it archives the record the question was opened for, whatever the
-     * list shows now (CWE-367).
+     * Left or n choose Cancel, right or y the write (Tab changes nothing: it is too easy to hit);
+     * in a question with a note, letters (y and n too) are the note's. Only Enter on the write's
+     * button sends it, about the record the question was opened for, whatever the list shows now
+     * (CWE-367).
      */
     static List<Intent> confirm(TuiState s, KeyEvent key) {
-        Forms.Question question = s.forms.question();
-        if (key.isLeft() || key.isRight() || key.isChar('y') || key.isChar('n')) {
-            s.forms.choose(key.isRight() || key.isChar('y'));
+        if (s.forms.choose(key)) {
             return List.of();
         }
         if (!key.isKey(KeyCode.ESCAPE) && !key.isKey(KeyCode.ENTER)) {
+            s.forms.type(key);
             return List.of();
         }
+        Forms.Question question = s.forms.question();
         s.forms.close();
         s.mode.close();
-        boolean archive = question.archive() && key.isKey(KeyCode.ENTER);
-        return archive ? List.of(new Intent.Archive(question.id())) : List.of();
+        return question.chosen() && key.isKey(KeyCode.ENTER) ? List.of(question.send()) : List.of();
     }
 
     static List<Intent> help(TuiState s, KeyEvent key) {
@@ -119,12 +136,8 @@ final class FocusKeys {
         return chosen.run().apply(s);
     }
 
-    private static List<Intent> run(TuiState s, Command command) {
-        return blocked(s, command) ? List.of() : command.run().apply(s);
-    }
-
     private static boolean blocked(TuiState s, Command command) {
-        String reason = command.blocked().apply(s);
+        String reason = command.why(s);
         if (reason != null) {
             s.mode.say(command.id() + ": " + reason, true);
         }

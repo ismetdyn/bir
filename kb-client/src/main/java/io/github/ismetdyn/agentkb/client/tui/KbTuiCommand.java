@@ -4,6 +4,7 @@ import dev.tamboui.picocli.TuiCommand;
 import dev.tamboui.tui.TuiConfig;
 import dev.tamboui.tui.TuiRunner;
 import io.github.ismetdyn.agentkb.client.KbApi;
+import io.github.ismetdyn.agentkb.client.ReviewApi;
 import picocli.CommandLine.Command;
 
 /**
@@ -26,7 +27,10 @@ public final class KbTuiCommand extends TuiCommand {
 
     @Override
     protected void runTui(TuiRunner runner) throws Exception {
-        try (TuiLoop loop = new TuiLoop(KbApi.fromEnvironment(KbApi.INTERACTIVE))) {
+        try (TuiLoop loop =
+                new TuiLoop(
+                        KbApi.fromEnvironment(KbApi.INTERACTIVE),
+                        ReviewApi.fromEnvironment(KbApi.INTERACTIVE))) {
             loop.start(runner);
             runner.run(loop, loop);
         }

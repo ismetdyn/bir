@@ -11,6 +11,7 @@ import io.github.ismetdyn.agentkb.api.EditAnswer;
 import io.github.ismetdyn.agentkb.api.WriteAnswer;
 import io.github.ismetdyn.agentkb.client.KbApi;
 import io.github.ismetdyn.agentkb.client.KbException;
+import io.github.ismetdyn.agentkb.client.ReviewApi;
 import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
@@ -33,15 +34,18 @@ final class TuiLoop implements EventHandler, Renderer, AutoCloseable {
 
     private final TuiState state = new TuiState();
     private final KbApi api;
+    private final ReviewApi review;
     private final ExecutorService calls =
             Executors.newSingleThreadExecutor(
                     Thread.ofPlatform().daemon().name("kb-tui-rest").factory());
     private final AtomicLong latestList = new AtomicLong();
     private final AtomicReference<String> latestOpen = new AtomicReference<>();
+    private final AtomicReference<String> latestBatch = new AtomicReference<>();
     private TuiRunner runner;
 
-    TuiLoop(KbApi api) {
+    TuiLoop(KbApi api, ReviewApi review) {
         this.api = api;
+        this.review = review;
     }
 
     /** Asks for the schema and the list; call it once, before or while {@code runner} runs. */
@@ -81,6 +85,10 @@ final class TuiLoop implements EventHandler, Renderer, AutoCloseable {
                 case Intent.Quit quit -> runner.quit();
                 case Intent.Open open -> {
                     latestOpen.set(open.id());
+                    call(open);
+                }
+                case Intent.OpenBatch open -> {
+                    latestBatch.set(open.batch());
                     call(open);
                 }
                 case Intent.LoadList load -> {
@@ -129,13 +137,14 @@ final class TuiLoop implements EventHandler, Renderer, AutoCloseable {
     }
 
     /**
-     * A list that is not the latest asked for, or a record the selection has left: TuiState would
-     * drop its answer, so it is not asked for.
+     * A list that is not the latest asked for, or a record or batch the selection has left:
+     * TuiState would drop its answer, so it is not asked for.
      */
     private boolean isStale(Intent intent) {
         return switch (intent) {
             case Intent.LoadList load -> load.seq() != latestList.get();
             case Intent.Open open -> !open.id().equals(latestOpen.get());
+            case Intent.OpenBatch open -> !open.batch().equals(latestBatch.get());
             default -> false;
         };
     }
@@ -186,6 +195,12 @@ final class TuiLoop implements EventHandler, Renderer, AutoCloseable {
                 EditAnswer answer = api.unarchive(unarchive.id());
                 yield () -> state.written(intent, answer.batch(), 0);
             }
+            case Intent.Verify verify -> {
+                WriteAnswer answer =
+                        api.setFact(verify.entity(), verify.key(), verify.value(), verify.env());
+                yield () -> state.written(intent, answer.batch(), answer.conflicts().size());
+            }
+            case Intent.Review call -> ReviewCalls.request(review, state, call);
             case Intent.Quit quit -> List::of;
         };
     }

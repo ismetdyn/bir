@@ -15,8 +15,8 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * The dialogs over the panels: a form (with the schema's choices and notes and the server's
- * refusal), the archive question (Cancel chosen first), the help and the palette, both from the
- * command table.
+ * refusal), a question before a write (Cancel chosen first), the help and the palette, both from
+ * the command table.
  */
 final class Dialogs {
 
@@ -109,15 +109,17 @@ final class Dialogs {
     }
 
     private static DialogElement confirm(TuiState state) {
+        Forms.Question question = state.forms.question();
         TextElement cancel = text("[ Cancel ]");
-        TextElement archive = text("[ Archive ]");
-        (state.forms.question().archive() ? archive : cancel).reversed();
-        String id = Keys.flat(state.forms.question().id());
-        return dialog(
-                        "Archive",
-                        text("Archive " + id + "?").ellipsis(),
-                        text("Nothing is deleted; u unarchives it.").dim(),
-                        row(cancel.length(cancel.content().length() + 2), archive.fill()))
+        TextElement yes = text("[ " + question.yes() + " ]");
+        (question.chosen() ? yes : cancel).reversed();
+        List<Element> lines = new ArrayList<>();
+        question.lines().forEach(line -> lines.add(text(Keys.flat(line)).ellipsis()));
+        if (question.note() != null) {
+            lines.add(text("note: " + question.note() + TuiView.CURSOR).bold().ellipsis());
+        }
+        lines.add(row(cancel.length(cancel.content().length() + 2), yes.fill()));
+        return dialog(question.title(), lines.toArray(Element[]::new))
                 .rounded()
                 .borderColor(Color.YELLOW);
     }
@@ -145,7 +147,7 @@ final class Dialogs {
         List<Command> commands = state.palette.rows();
         for (int i = 0; i < commands.size(); i++) {
             Command command = commands.get(i);
-            String reason = command.blocked().apply(state);
+            String reason = command.why(state);
             TextElement line =
                     text(pad(command.key())
                                     + command.label()
