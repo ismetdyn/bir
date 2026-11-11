@@ -122,14 +122,14 @@ Plan: `.engineering/tasks/plan.md`. Plan onaylandı 2026-11-01; devir: `.enginee
 - [x] CP4 İnceleme (H6 + H7)
 - [x] H9a `install.sh`: native varsa onu, yoksa jar
   Kanıt: `e292dff`; gerçek Mandrel native ile uçtan uca (dry-run yazmaz, 2. koşu değişmez). Native build bu makinede çalışıyor.
-- [ ] H8a TUI 1 · H8b TUI 2
+- [x] H8a TUI 1 (`f398df5`) · [x] H8b TUI 2 (`9b0e6df`, `671ef6c`, `1e0f691` — birleşik doğrulama bekliyor, push yok)
 - [ ] H9b Native dağıtım (Windows: kb.exe, install.ps1 — W fazında)
 - [ ] CP5 Bitti tanımı: her işlem TUI'den
 
 ## W — Windows desteği (kullanıcı: "şimdi, F3 ile birlikte", doğrudan Java; 2026-11-11)
-- [ ] W0 ADR-0026 + Windows test makinesi (dockur/windows konteyneri; kullanıcı onayı + ISO bekleniyor)
-- [ ] W1 Yollar (%LOCALAPPDATA%, AGENTKB_HOME) + owner-only ACL (POSIX 0700 karşılığı) + `kb run` temp dosyası
-- [ ] W2 `kb hook <olay>` alt komutu (bash/curl bağımlılığı kalkar)
+- [~] W0 ADR-0027 (`925de3b`) + Windows test makinesi: `tools/windows-vm/` (commit'siz), VM kurulu ama elle düzeltildi; temiz kurulum onay bekliyor
+- [x] W1 Yollar (%LOCALAPPDATA%, AGENTKB_HOME) + owner-only ACL (POSIX 0700 karşılığı) + `kb run` temp dosyası
+- [x] W2 `kb hook <olay>` alt komutu (W1+W2: `cdf5eb5`..`c69beb1`; NTFS alt öğe sertleştirmesi commit'siz, bkz. handoff) (bash/curl bağımlılığı kalkar)
 - [ ] W3 `install.ps1` + Görev Zamanlayıcı (servis, sync, curator)
 - [ ] W4 Windows'ta `./mvnw verify` (POSIX'e özgü testlerin Windows karşılığı) + `kb.exe`
   Etki analizi: `/tmp/.../scratchpad/win-impact.md` (oturum notu); TUI/GUI referansı `.engineering/design/tui-gui-references.md`.

@@ -1,35 +1,41 @@
-# Devir — F2 (2026-11-05)
+# Devir — F3 + Windows (duraklatıldı 2026-11-11)
 
-Oturum `agentkb` kökünde. Dal `f2-core`, hiçbir şey commit edilmedi (kullanıcı istemedi). Tek gerçek kaynak `todo.md`.
+Kullanıcı "işi durdur, ajanların yaptıklarını bozmadan" dedi. Dal `f3-client`, ev dizini `/home/ismet` (Ubuntu). Push: HTTPS +
+gh (SSH 22 bu ağda kapalı; hafıza `push-via-https-gh`). Tek gerçek kaynak `todo.md`.
 
-## Çalışan (kanıt `todo.md`'de)
-- G0–G6, CP1–CP3 bitti. Son tam koşu: `./mvnw -B clean verify` → exit 0 (kb-core 536, kb-server 648), `-Peval` 18/18, `quality_gate.py` → exit 0.
-- Codex 0.161.0 okuma araçlarını ayarsız çağırıyor (`destructiveHint: false`, ADR-0022 karar 28).
+## Durum (son commit `1e0f691`)
+- GitHub'da: `c69beb1`'e kadar (H6, H7, H8a, H9 kurulum, maskeleme ADR-0026, Windows W1+W2 ADR-0027). Birleşik `clean verify`
+  exit 0 (kb-core 3233, kb-server 1697, kb-client 1267), gate 0.
+- Yerelde, **push edilmedi**: `9b0e6df`, `671ef6c`, `1e0f691` = H8b TUI (çelişki/öneri/etkinlik/bayat ekranları,
+  `POST /facts/{id}/verify`, verify/accept-new secret + gizli karakter reddi). Ajanın worktree'sinde tam verify exit 0
+  (kb-server 1688, kb-client 1306); `f3-client` üstündeki birleşik hali **doğrulanmadı** (koşu durduruldu).
+- Çalışma ağacında commit'siz: 5 `OwnerOnly*` dosyası = NTFS sertleştirmesi (alt öğe sahip kontrolü, dilden bağımsız ACL
+  testi, `kb run --file` ACL geri okuma). Hedefli testler yeşil, tam verify yarıda kaldı. Kalan: tam verify → tek
+  `fix(secrets): …` commit → bağımsız inceleme. Risk: Windows'ta `kb run --file` geri okuma her zaman reddedebilir
+  (üst dizinden miras ACE) — W0'da `on_windows_the_file_is_the_users_only` gösterir.
+- `tools/windows-vm/` (commit'siz): dockur/windows 6.06 (digest sabit), `setup.sh`, `winssh.sh`, `oem/install.{bat,ps1}`,
+  README. Depolama `/home/ismet/vm/agentkb-win/` (disk, `env` 600, ayrı SSH anahtarı). Konteyner `agentkb-winvm` çalışıyor
+  (durdurulmadı). Windows 11 kurulu, SSH açık; araç kurulumu yarıda. Ağ HTTPS'i kurumsal CA ile yeniden imzalıyor
+  (`WINVM_CA_CERTS`). Bu VM elle düzeltildi → **otomatik kurulum kanıtı değil**; sıfırlama + temiz kurulum kullanıcı onayıyla.
 
-## Sürüyor
-- G0–G9, CP1–CP4 bitti (verify exit 0; kb-core 3101, kb-server 901 + `SecretLeakIT`, kb-client 38; eval 18/18). F2 bitti. F3 planı onaylandı (kullanıcı 2026-11-07: plan, TamboUI 0.6.0, picocli-codegen, istemcide Jackson, Json.java silme, Mandrel). Dal `f3-client`. Mandrel kuruldu (`mise exec java@mandrel-23.1.13.0-Final+java21 -- …`). `sudo dnf install libstdc++-static git-lfs` kullanıcıda bekliyor.
-H0, H1, CP1 bitti ve commit edildi (son: `5a779fa`; native kb 40,7 MB, istemcide Jackson yok). Workflow `f3-h2-h3-h4-cp2` (run `wf_73a87398-47f`): H2 kb-api + tipli istemci → H3 yükleme staging → H4 doküman tamamlama + blob + sync → CP2 güvenlik/java incelemesi. Bitince her dilimi ayrı commit et.
-  Kesilirse: `Workflow({scriptPath: ~/.claude/projects/-home-ismetdyn-dev-bir-agentkb/93d3cf6a-5cff-4d66-b473-571fc9d941c7/workflows/scripts/f3-h2-h3-h4-cp2-wf_73a87398-47f.js, resumeFromRunId: "wf_73a87398-47f"})`.
+## Devam sırası
+1. Birleşik `f3-client`'i doğrula (ayrı worktree veya ana dizinde, `GIT_CONFIG_GLOBAL` boş dosya) → yeşilse push.
+2. NTFS sertleştirmesini bitir (tam verify, commit, inceleme).
+3. W0: `tools/windows-vm/winssh.sh 'java -version; git --version; git lfs version; whoami'`; `install.ps1`'e aktivasyon
+   yeniden deneme; kullanıcı onayıyla VM sıfırla + temiz kurulum; sonra Windows testleri (`OwnerOnly*`, `KbRunSweepTest`,
+   `kb hook`, `./mvnw verify`).
+4. W3 `install.ps1` + Görev Zamanlayıcı + `kb.cmd` (java mutlak yolla); W4 Windows'ta tam verify + `kb.exe`.
+5. CP5: F3 bitti tanımı ("her işlem TUI'den"), sonra `f3-client` → `main` squash-merge + push.
 
-## Kullanıcı kararları (bu turda)
-- `/mcp` gövde sınırı önce 16 MiB, CP2 ölçümünden sonra 1 MiB + `-XX:+ExitOnOutOfMemoryError` (kullanıcı "en optimize seçeneği seç" dedi); F3'te sıra numaralı, sürdürülebilir doküman yüklemesi (ADR-0022 karar 17, 21).
-- Log maskeleme: satır kalır, yük `*****` (karar 19). Ad yansıması kabul (karar 20).
-- Aynı değer yüksek kaynaktan → kaynak yükselir; bekleyen çelişki yeniden yazılınca güncel olur (SPEC §7 kural 1, karar 22–23). 2026-11-05: bunlar yerinde değil yeni sürümle yapılır (SQL:2011/Datomic gibi), revert tam geri alsın diye.
-- `kb_cypher` ile heap tükenmesi kabul edilen risk (lider, karar 25).
-- `finding` çok değerli (kullanıcı, 2026-11-05); bulgu metni `Düz metin parola bulundu: <dosya>:<satır>; ortam değişkenine taşınmalı` (lider; `parola:` biçimi secret deseni sayılıyordu).
-- Restore yerel veriyi korur (kullanıcı, karar 38).
-- Ana amaç: ajan kullanıcıdan önce agentkb'ye sorar; her konuda her bilgi (SPEC §1). Wikidata modeli + kayıt kaynağı (ADR-0023/0024, 2026-11-06).
-- Her iş bitince commit (kullanıcı, 2026-11-05).
-- Senkron eşitliği: sabit kural + çelişki sinyali (kullanıcı, karar 41).
-- Tarama hedefi: yeniden tarama < 5 sn, ilk tarama arka planda < 10 sn (kullanıcı, karar 45).
-- `user_stated` kanıtı değeri içermeli ve mesajda birebir geçmeli; port hedefi değerin parçası ("sektör standardı") (karar 29–30).
+## Kullanıcı kararları (F3 + W)
+- Windows: doğrudan Java (Docker'da ürün yok), F3 ile birlikte, test yerel VM'de (dockur/windows, Wine değil).
+- Geri al = eski hali gelsin (Revision); kullanıcının kapattığı bilgi kapalı kalır (tombstone) (ADR-0025 15–16).
+- CLI/TUI/GUI yalnız arayüz; core sunucu (ARCHITECTURE §1).
+- TUI/GUI tasarımı `.engineering/design/tui-gui-references.md` (noteapp + lazygit/k9s/Obsidian desenleri).
 
-## Denenip başarısız olan
-- Bash ile dosya yazmak hook'u atlatıyor; alt ajanlar Write/Edit kullanır.
-- `pkill -f <desen>` kendi kabuğunu da öldürür (exit 144); PID ile durdur.
-- Kalite kapısı (`quality_gate.py`) test sınıflarında `TooManyMethods`/`CognitiveComplexity` yakalar; düzeltme test sahibine gider.
-
-## Kalan
-- `todo.md`: G4'ten devam; G7 ve G12 altında G3'ten açık maddeler var.
-- Commit sırası (kullanıcı isterse): Spotless biçim değişikliği ayrı commit; refactor ile feat ayrı.
-- Hatırlatma: F2–F5 bitince `/home/ismetdyn/dev/bir/agentguard/`.
+## Bilinen tuzaklar
+- zsh `cd` = zoxide: ajanlara `cd` yasak, mutlak yol + `git -C` (hafıza `zoxide-cd-remaps`).
+- Sandbox satır içi `GIT_CONFIG_GLOBAL=…` komutunu reddediyor: küçük sarmalayıcı betik kullan; `DocumentLfsTest` onu şart koşar.
+- Ajan worktree'leri `main`'den açılıyor: önce `git merge --ff-only f3-client`.
+- Aynı ağaçta iki build çakışır; kalite kapısı yazılmakta olan dosyada ara ihlal gösterir.
+- Laptop uykusu build'leri asar; 4 saatlik asılı Maven PID ile durdurulur (`pkill -f` kendi kabuğunu öldürür).
