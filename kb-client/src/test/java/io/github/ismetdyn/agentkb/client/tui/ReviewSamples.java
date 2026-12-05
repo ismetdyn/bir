@@ -4,15 +4,22 @@ import static io.github.ismetdyn.agentkb.client.tui.TuiSamples.APP;
 import static io.github.ismetdyn.agentkb.client.tui.TuiSamples.key;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import dev.tamboui.tui.event.KeyCode;
 import io.github.ismetdyn.agentkb.api.ActivityAnswer;
 import io.github.ismetdyn.agentkb.api.BatchAnswer;
 import io.github.ismetdyn.agentkb.api.ConflictsAnswer;
+import io.github.ismetdyn.agentkb.api.CypherAnswer;
+import io.github.ismetdyn.agentkb.api.DocumentAnswer;
 import io.github.ismetdyn.agentkb.api.EntityAnswer;
 import io.github.ismetdyn.agentkb.api.ProposalsAnswer;
 import io.github.ismetdyn.agentkb.api.SearchAnswer;
+import io.github.ismetdyn.agentkb.api.SecretsAnswer;
 import java.util.List;
 
-/** The answers of the review screens (conflicts, proposals, activity, stale) the tests share. */
+/**
+ * The answers of the review screens (conflicts, proposals, activity, stale) and of the secrets and
+ * cypher screens the tests share.
+ */
 final class ReviewSamples {
 
     private ReviewSamples() {}
@@ -152,7 +159,79 @@ final class ReviewSamples {
             case PROPOSALS -> proposals();
             case ACTIVITY -> revertible();
             case STALE -> stale(TuiSamples.entity(APP, "current"));
+            case SECRETS -> secrets();
+            case CYPHER -> cypher();
+            case DOCUMENTS -> documents();
+            case MAINTENANCE -> {
+                TuiState state = TuiSamples.ready();
+                state.onKey(key('m'));
+                yield state;
+            }
         };
+    }
+
+    static final String DOC = "doc:ded48257b6f3";
+
+    static final List<DocumentAnswer> DOCUMENTS =
+            List.of(
+                    new DocumentAnswer(
+                            DOC,
+                            "ornek-proje-çalıştırma İ.md",
+                            "ded48257b6f34156d85bfd03c6aa6c4d3724d713d417771e1ccf7c68d398dbf4",
+                            "text/markdown",
+                            263L,
+                            "wiki.ornek.example/ornek-proje/calistirma",
+                            "2026-10-30T14:00:00Z",
+                            "/home/kbtest/kb/blobs/de/ded48257b6f3",
+                            List.of("ornek-proje", "ornek-app-01")));
+
+    /** A ready state on the documents screen with DOCUMENTS shown and the first one read. */
+    static TuiState documents() {
+        TuiState state = TuiSamples.ready();
+        long seq = load(state.onKey(key('D'))).seq();
+        state.review.loaded(state.review.documents, seq, DOCUMENTS, 0);
+        state.review.documentLoaded(DOC, DOCUMENTS.get(0));
+        return state;
+    }
+
+    static final SecretsAnswer SECRETS =
+            new SecretsAnswer(
+                    List.of(
+                            new SecretsAnswer.Secret(
+                                    "ornek-lb/prod/panel-admin",
+                                    "panel-admin",
+                                    "prod",
+                                    "kb:secret/ornek-lb/prod/panel-admin",
+                                    true),
+                            new SecretsAnswer.Secret(
+                                    "ornek-proje/local/ORACLE_PASSWORD",
+                                    "ORACLE_PASSWORD",
+                                    "local",
+                                    "kb:secret/ornek-proje/local/ORACLE_PASSWORD",
+                                    false)),
+                    0);
+
+    /** A ready state on the secrets screen with SECRETS shown. */
+    static TuiState secrets() {
+        TuiState state = TuiSamples.ready();
+        long seq = load(state.onKey(key('S'))).seq();
+        state.review.loaded(state.review.secrets, seq, SECRETS.secrets(), SECRETS.more());
+        return state;
+    }
+
+    static final String QUERY = "MATCH (e:Entity) RETURN e.id AS id";
+
+    /** A ready state on the cypher screen with the answer to QUERY shown. */
+    static TuiState cypher() {
+        TuiState state = TuiSamples.ready();
+        state.onKey(key('Q'));
+        TuiSamples.type(state, QUERY);
+        Intent.Query query = (Intent.Query) state.onKey(TuiSamples.key(KeyCode.ENTER)).get(0);
+        state.queried(
+                query,
+                new CypherAnswer(
+                        List.of("id"), List.of(new CypherAnswer.Row(List.of(APP))), false));
+        return state;
     }
 
     static Intent.LoadReview load(List<Intent> intents) {

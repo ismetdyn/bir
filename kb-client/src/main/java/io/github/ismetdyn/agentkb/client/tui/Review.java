@@ -3,9 +3,12 @@ package io.github.ismetdyn.agentkb.client.tui;
 import io.github.ismetdyn.agentkb.api.ActivityAnswer;
 import io.github.ismetdyn.agentkb.api.BatchAnswer;
 import io.github.ismetdyn.agentkb.api.ConflictsAnswer;
+import io.github.ismetdyn.agentkb.api.CypherAnswer;
+import io.github.ismetdyn.agentkb.api.DocumentAnswer;
 import io.github.ismetdyn.agentkb.api.ProposalsAnswer;
 import io.github.ismetdyn.agentkb.api.RevertAnswer;
 import io.github.ismetdyn.agentkb.api.SearchAnswer;
+import io.github.ismetdyn.agentkb.api.SecretsAnswer;
 import io.github.ismetdyn.agentkb.client.tui.Mode.Screen;
 import java.util.List;
 import java.util.function.Function;
@@ -15,7 +18,10 @@ import org.jspecify.annotations.Nullable;
  * The review screens (docs/CLIENTS.md §3, plan.md H8b): conflicts, proposals, activity and stale,
  * each a list in the server's order (nothing left out, invariant 12) with the selection's detail
  * next to it. A conflict's and a stale fact's record come into the shared Detail, a batch into
- * Activity; entering a screen asks for its list again.
+ * Activity; entering a screen asks for its list again. The secrets screen (plan.md H8c) lists names
+ * and placeholders only; the cypher screen is the table of the console's latest query. The
+ * documents screen (H8d) reads the selected document by id; the maintenance screen lists its jobs,
+ * whose runs Jobs keeps.
  */
 final class Review {
 
@@ -23,22 +29,94 @@ final class Review {
     final Rows<ProposalsAnswer.Proposal> proposals = new Rows<>(ProposalsAnswer.Proposal::id);
     final Rows<ActivityAnswer.Batch> batches = new Rows<>(ActivityAnswer.Batch::batch);
     final Rows<SearchAnswer.Hit> stale = new Rows<>(Review::hitId);
+    final Rows<SecretsAnswer.Secret> secrets = new Rows<>(SecretsAnswer.Secret::id);
+    final Rows<CypherAnswer.Row> cypher = new Rows<>(row -> String.join("\t", row.cells()));
+    final Rows<DocumentAnswer> documents = new Rows<>(DocumentAnswer::id);
+    final Rows<Jobs.Job> jobs = new Rows<>(Jobs.Job::id);
     final Activity activity = new Activity();
+    final Jobs runs;
 
     private final Mode mode;
     private final Detail detail;
     private long seq;
+    private String query = "";
+    private List<String> columns = List.of();
+    private boolean truncated;
+    private @Nullable String wantedDocument;
+    private @Nullable DocumentAnswer document;
 
-    Review(Mode mode, Detail detail) {
+    Review(Mode mode, Detail detail, Jobs runs) {
         this.mode = mode;
         this.detail = detail;
+        this.runs = runs;
+        jobs.show(0, List.of(Jobs.Job.values()), 0);
     }
 
-    /** The list of {@code screen}, as the activity filter stands. */
-    Intent.LoadReview load(Screen screen) {
+    /** The document asked for last, once its answer came. */
+    @Nullable DocumentAnswer document() {
+        return document;
+    }
+
+    void documentLoaded(String id, DocumentAnswer answer) {
+        mode.reach(true);
+        if (id.equals(wantedDocument)) {
+            document = answer;
+        }
+    }
+
+    /** The maintenance screen with the keys on {@code job}'s row. */
+    void select(Jobs.Job job) {
+        mode.show(Screen.MAINTENANCE);
+        jobs.move(job.ordinal() - jobs.at());
+    }
+
+    /** The query the Cypher form sends; its answer is shown only if it is still the latest. */
+    Intent.Query query(String text, long form) {
+        seq++;
+        cypher.ask(seq);
+        query = text;
+        return new Intent.Query(seq, text, form);
+    }
+
+    /** The query last sent, for the next form to start with. */
+    String lastQuery() {
+        return query;
+    }
+
+    /** The columns of the table shown. */
+    List<String> columns() {
+        return columns;
+    }
+
+    /** Whether the server left rows or characters out past its limit. */
+    boolean isTruncated() {
+        return truncated;
+    }
+
+    /** The answer to {@code sent}: the cypher screen shows its table. */
+    void queried(Intent.Query sent, CypherAnswer answer) {
+        mode.reach(true);
+        if (!cypher.isLatest(sent.seq())) {
+            return;
+        }
+        columns = answer.columns();
+        truncated = answer.truncated();
+        mode.show(Screen.CYPHER);
+        cypher.show(sent.seq(), answer.rows(), 0);
+    }
+
+    /**
+     * The list of {@code screen}, as the activity filter stands; the cypher screen's query again.
+     */
+    Intent load(Screen screen) {
+        if (screen == Screen.CYPHER) {
+            return query(query, 0);
+        }
         seq++;
         rows(screen).ask(seq);
         activity.forget();
+        wantedDocument = null;
+        document = null;
         boolean filtered = screen == Screen.ACTIVITY;
         return new Intent.LoadReview(
                 screen,
@@ -92,6 +170,10 @@ final class Review {
             case PROPOSALS -> proposals;
             case ACTIVITY -> batches;
             case STALE -> stale;
+            case SECRETS -> secrets;
+            case CYPHER -> cypher;
+            case DOCUMENTS -> documents;
+            case MAINTENANCE -> jobs;
             case RECORDS -> throw new IllegalArgumentException("the records screen has no rows");
         };
     }
@@ -113,8 +195,18 @@ final class Review {
             case CONFLICTS -> record(id(conflicts.selected(), ConflictsAnswer.Conflict::entity));
             case STALE -> record(id(stale.selected(), SearchAnswer.Hit::id));
             case ACTIVITY -> activity.want(id(batches.selected(), ActivityAnswer.Batch::batch));
-            case PROPOSALS, RECORDS -> List.of();
+            case DOCUMENTS -> document(id(documents.selected(), DocumentAnswer::id));
+            case PROPOSALS, SECRETS, CYPHER, MAINTENANCE, RECORDS -> List.of();
         };
+    }
+
+    private List<Intent> document(@Nullable String id) {
+        if (id == null || id.equals(wantedDocument)) {
+            return List.of();
+        }
+        wantedDocument = id;
+        document = null;
+        return List.of(new Intent.OpenDocument(id));
     }
 
     private List<Intent> record(@Nullable String id) {

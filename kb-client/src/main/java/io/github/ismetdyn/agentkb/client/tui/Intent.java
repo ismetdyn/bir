@@ -9,7 +9,10 @@ import org.jspecify.annotations.Nullable;
  */
 sealed interface Intent {
 
-    /** A write a form sent; {@code form} is that form's id, so only it hears the answer. */
+    /**
+     * A call a form sent and waits for (a write, or the Cypher query); {@code form} is that form's
+     * id, so only it hears the answer and shows a refusal.
+     */
     sealed interface FormWrite extends Intent {
         long form();
     }
@@ -19,6 +22,15 @@ sealed interface Intent {
      * its questions send.
      */
     sealed interface Review extends Intent {}
+
+    /**
+     * A call that may take long (JobCalls makes it): TuiLoop runs it on a thread of its own, so the
+     * lists keep loading meanwhile.
+     */
+    sealed interface Slow extends Intent {}
+
+    /** A call of the data writes and the Cypher console (DataCalls makes it). */
+    sealed interface Data extends Intent {}
 
     record Quit() implements Intent {}
 
@@ -48,6 +60,37 @@ sealed interface Intent {
     record Archive(String id) implements Intent {}
 
     record Unarchive(String id) implements Intent {}
+
+    /** {@code POST /entities}; a blank field is not sent, so the server names it. */
+    record AddEntity(String type, String id, long form) implements FormWrite, Data {}
+
+    /** As kb fact close; {@code entity} and {@code key} name it in the message. */
+    record CloseFact(String fact, String entity, String key) implements Data {}
+
+    /** As kb rel close; {@code entity} and {@code type} name it in the message. */
+    record CloseRelation(String relation, String entity, String type) implements Data {}
+
+    /**
+     * The read-only Cypher console's query; only the answer of the latest {@code seq} is shown.
+     * {@code form} is 0 when the cypher screen runs it again (reload).
+     */
+    record Query(long seq, String query, long form) implements FormWrite, Data {}
+
+    /** {@code GET /documents/{id}}: the selected document's detail. */
+    record OpenDocument(String id) implements Review {}
+
+    /** kb doc add through its upload; a blank name or about is left out. */
+    record AddDocument(String file, String name, String about, long form)
+            implements Slow, FormWrite {}
+
+    /** kb scan {@code path}, made absolute against the directory kb runs in. */
+    record Scan(String path) implements Slow {}
+
+    record Sync() implements Slow {}
+
+    record Check() implements Slow {}
+
+    record Doctor() implements Slow {}
 
     /**
      * The list of {@code screen}; only the answer of its latest {@code seq} is shown. {@code

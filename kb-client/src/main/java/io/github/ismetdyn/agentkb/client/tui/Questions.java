@@ -121,6 +121,86 @@ final class Questions {
                 null);
     }
 
+    /**
+     * kb fact close and kb rel close for the fact or relation at the detail's top line ({@code
+     * item} is one of them, unclosable said so).
+     */
+    static Question close(String entity, Record item) {
+        String undo = "It stays as history; kb revert --batch undoes it.";
+        if (item instanceof EntityAnswer.Fact fact) {
+            return new Question(
+                    "Close",
+                    List.of(
+                            "Close fact "
+                                    + fact.key()
+                                    + " @"
+                                    + fact.env()
+                                    + " = "
+                                    + fact.value()
+                                    + " of "
+                                    + entity
+                                    + "?",
+                            undo),
+                    "Close",
+                    new Intent.CloseFact(fact.id(), entity, fact.key()),
+                    false,
+                    null);
+        }
+        EntityAnswer.Relation relation = (EntityAnswer.Relation) item;
+        return new Question(
+                "Close",
+                List.of(
+                        "Close relation "
+                                + relation.type()
+                                + (relation.outgoing() ? " → " : " ← ")
+                                + relation.other()
+                                + " of "
+                                + entity
+                                + "?",
+                        undo),
+                "Close",
+                new Intent.CloseRelation(relation.id(), entity, relation.type()),
+                false,
+                null);
+    }
+
+    /**
+     * Why the detail's top line cannot be closed: only in the detail, only a current fact or
+     * relation, and only one with an id (an imported edge may have none).
+     */
+    static @Nullable String unclosable(TuiState s) {
+        String blocked = s.detail.blocked(s.listing.selectedId());
+        if (blocked != null) {
+            return blocked;
+        }
+        if (s.mode.under() != Mode.Focus.DETAIL) {
+            return "open the detail (↵) and move to a fact or relation";
+        }
+        return switch (s.detail.item()) {
+            case EntityAnswer.Fact fact when fact.validTo() != null -> "closed already";
+            case EntityAnswer.Relation relation when relation.validTo() != null -> "closed already";
+            case EntityAnswer.Relation relation when relation.id() == null ->
+                    "it has no id (an imported edge)";
+            case EntityAnswer.Fact fact -> null;
+            case EntityAnswer.Relation relation -> null;
+            case null, default -> "the line is not a fact or a relation";
+        };
+    }
+
+    /** kb sync writes the graph and the remote: it asks first, as the other writes. */
+    static Question sync() {
+        return new Question(
+                "Sync",
+                List.of(
+                        "Sync with the remote?",
+                        "Its snapshot is merged into the graph, then the snapshot is committed and"
+                                + " pushed; never force-pushed."),
+                "Sync",
+                new Intent.Sync(),
+                false,
+                null);
+    }
+
     /** Only an open proposal is accepted or rejected; a reviewed one says how it went. */
     static @Nullable String reviewed(@Nullable Proposal proposal) {
         if (proposal == null) {

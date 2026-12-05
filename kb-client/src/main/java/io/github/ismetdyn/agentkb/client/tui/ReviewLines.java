@@ -120,6 +120,11 @@ final class ReviewLines {
             case PROPOSALS -> lines(review.proposals.selected(), p -> proposal(p).size());
             case ACTIVITY -> lines(review.activity.batch(), b -> BatchLines.batch(b).size());
             case STALE -> lines(entity, e -> e.facts().size());
+            case SECRETS -> lines(review.secrets.selected(), s -> ToolLines.secret(s).size());
+            case CYPHER -> lines(review.cypher.selected(), r -> r.cells().size());
+            case DOCUMENTS -> lines(review.document(), d -> ToolLines.document(d).size());
+            case MAINTENANCE ->
+                    lines(review.jobs.selected(), j -> ToolLines.output(review.runs, j).size());
             case RECORDS -> 0;
         };
     }

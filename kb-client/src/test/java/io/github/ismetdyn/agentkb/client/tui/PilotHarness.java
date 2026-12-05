@@ -10,6 +10,7 @@ import dev.tamboui.tui.pilot.Pilot;
 import dev.tamboui.tui.pilot.TuiTestRunner;
 import io.github.ismetdyn.agentkb.client.ApiStub;
 import io.github.ismetdyn.agentkb.client.KbApi;
+import io.github.ismetdyn.agentkb.client.MaintenanceApi;
 import io.github.ismetdyn.agentkb.client.ReviewApi;
 import java.io.IOException;
 import java.time.Duration;
@@ -54,7 +55,9 @@ final class PilotHarness implements AutoCloseable {
                         .build();
         loop =
                 new TuiLoop(
-                        new KbApi(base, KbApi.INTERACTIVE), new ReviewApi(base, KbApi.INTERACTIVE));
+                        new KbApi(base, KbApi.INTERACTIVE),
+                        new ReviewApi(base, KbApi.INTERACTIVE),
+                        new MaintenanceApi(base));
         tui = TuiTestRunner.runTest(loop, loop, new Size(COLUMNS, ROWS), config);
         loop.start(tui.runner());
     }
@@ -98,6 +101,11 @@ final class PilotHarness implements AutoCloseable {
 
     String text() {
         return screen.text();
+    }
+
+    /** TuiLoop.close alone, as kb tui calls it on the way out; the stub keeps answering. */
+    void closeLoop() {
+        loop.close();
     }
 
     boolean isRunning() {

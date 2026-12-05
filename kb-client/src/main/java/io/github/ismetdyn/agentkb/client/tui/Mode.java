@@ -9,15 +9,20 @@ import org.jspecify.annotations.Nullable;
 final class Mode {
 
     /**
-     * The records (search, detail, edit) and the review screens; each has a list on the left and
-     * its detail on the right, so LIST and DETAIL are the focus on every one.
+     * The records (search, detail, edit), the review screens, the secrets, the Cypher console's
+     * table, the documents and the maintenance jobs; each has a list on the left and its detail on
+     * the right, so LIST and DETAIL are the focus on every one.
      */
     enum Screen {
         RECORDS("records"),
         CONFLICTS("conflicts"),
         PROPOSALS("proposals"),
         ACTIVITY("activity"),
-        STALE("stale");
+        STALE("stale"),
+        SECRETS("secrets"),
+        CYPHER("cypher"),
+        DOCUMENTS("documents"),
+        MAINTENANCE("maintenance");
 
         private final String label;
 
@@ -51,6 +56,7 @@ final class Mode {
     private @Nullable String message;
     private boolean error;
     private boolean serverUp = true;
+    private int helpTop;
 
     Screen screen() {
         return screen;
@@ -63,6 +69,11 @@ final class Mode {
     /** The list or the detail, where an overlay returns to and which it is drawn over. */
     Focus back() {
         return back;
+    }
+
+    /** The focus under an open dialog, else the focus. */
+    Focus under() {
+        return isOverlay() ? back : focus;
     }
 
     @Nullable String message() {
@@ -95,10 +106,22 @@ final class Mode {
         focus = next;
     }
 
-    /** Opens a dialog over the list or the detail. */
+    /** Opens a dialog over the list or the detail; the help from its first key. */
     void overlay(Focus dialog) {
         back = focus;
         focus = dialog;
+        if (dialog == Focus.HELP) {
+            helpTop = 0;
+        }
+    }
+
+    /** The first command the help shows: it may be taller than the terminal. */
+    int helpTop() {
+        return helpTop;
+    }
+
+    void scrollHelp(int step) {
+        helpTop = Math.clamp((long) helpTop + step, 0, Commands.ALL.size() - 1);
     }
 
     /** Closes a dialog. */

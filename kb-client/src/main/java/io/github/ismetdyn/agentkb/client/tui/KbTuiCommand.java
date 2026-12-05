@@ -4,14 +4,15 @@ import dev.tamboui.picocli.TuiCommand;
 import dev.tamboui.tui.TuiConfig;
 import dev.tamboui.tui.TuiRunner;
 import io.github.ismetdyn.agentkb.client.KbApi;
+import io.github.ismetdyn.agentkb.client.MaintenanceApi;
 import io.github.ismetdyn.agentkb.client.ReviewApi;
 import picocli.CommandLine.Command;
 
 /**
  * {@code kb tui} (docs/CLIENTS.md §3, ADR-0025 decision 8): TuiCommand sets up and restores the
  * terminal and brings the {@code --no-alt-screen} option; TuiLoop runs the screens against the
- * server of {@code AGENTKB_URL}, waiting at most KbApi.INTERACTIVE for an answer. Ctrl+C, and q
- * outside a text field, quit.
+ * server of {@code AGENTKB_URL}, waiting at most KbApi.INTERACTIVE for an answer (scan, sync,
+ * check, doctor and doc add as long as kb itself waits). Ctrl+C, and q outside a text field, quit.
  */
 @Command(name = "tui", description = "Open the terminal interface.")
 public final class KbTuiCommand extends TuiCommand {
@@ -30,7 +31,8 @@ public final class KbTuiCommand extends TuiCommand {
         try (TuiLoop loop =
                 new TuiLoop(
                         KbApi.fromEnvironment(KbApi.INTERACTIVE),
-                        new ReviewApi(KbApi.INTERACTIVE))) {
+                        new ReviewApi(KbApi.INTERACTIVE),
+                        MaintenanceApi.fromEnvironment())) {
             loop.start(runner);
             runner.run(loop, loop);
         }

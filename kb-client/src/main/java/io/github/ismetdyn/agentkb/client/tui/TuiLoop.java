@@ -11,6 +11,7 @@ import io.github.ismetdyn.agentkb.api.EditAnswer;
 import io.github.ismetdyn.agentkb.api.WriteAnswer;
 import io.github.ismetdyn.agentkb.client.KbApi;
 import io.github.ismetdyn.agentkb.client.KbException;
+import io.github.ismetdyn.agentkb.client.MaintenanceApi;
 import io.github.ismetdyn.agentkb.client.ReviewApi;
 import java.time.Duration;
 import java.util.List;
@@ -19,14 +20,16 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.function.Supplier;
 
 /**
  * Runs {@code kb tui}: keys go to TuiState, its Intents become REST calls on one background thread
- * so the screen never waits for the server, and each answer goes back to TuiState on the render
- * thread, which then redraws. Typing in the search waits {@link #DEBOUNCE} for a pause; a newer
- * query or record makes the older one skip its request, and TuiState drops an answer it did not ask
- * for last. Each call waits at most KbApi.INTERACTIVE.
+ * (a slow one, Intent.Slow, on a second) so the screen never waits for the server, and each answer
+ * goes back to TuiState on the render thread, which then redraws. Typing in the search waits {@link
+ * #DEBOUNCE} for a pause; a newer query or record makes the older one skip its request, and
+ * TuiState drops an answer it did not ask for last. Each call waits at most KbApi.INTERACTIVE.
  */
 final class TuiLoop implements EventHandler, Renderer, AutoCloseable {
 
@@ -35,17 +38,24 @@ final class TuiLoop implements EventHandler, Renderer, AutoCloseable {
     private final TuiState state = new TuiState();
     private final KbApi api;
     private final ReviewApi review;
+    private final MaintenanceApi maintenance;
     private final ExecutorService calls =
             Executors.newSingleThreadExecutor(
                     Thread.ofPlatform().daemon().name("kb-tui-rest").factory());
+    // Scan, sync, check, doctor and doc add may take minutes; on their own thread the lists
+    // and records keep loading meanwhile. One at a time, as kb runs them.
+    private final ExecutorService slowCalls =
+            Executors.newSingleThreadExecutor(
+                    Thread.ofPlatform().daemon().name("kb-tui-slow").factory());
     private final AtomicLong latestList = new AtomicLong();
     private final AtomicReference<String> latestOpen = new AtomicReference<>();
     private final AtomicReference<String> latestBatch = new AtomicReference<>();
     private TuiRunner runner;
 
-    TuiLoop(KbApi api, ReviewApi review) {
+    TuiLoop(KbApi api, ReviewApi review, MaintenanceApi maintenance) {
         this.api = api;
         this.review = review;
+        this.maintenance = maintenance;
     }
 
     /** Asks for the schema and the list; call it once, before or while {@code runner} runs. */
@@ -77,6 +87,7 @@ final class TuiLoop implements EventHandler, Renderer, AutoCloseable {
     @Override
     public void close() {
         calls.shutdownNow();
+        slowCalls.shutdownNow();
     }
 
     private void perform(List<Intent> intents) {
@@ -103,37 +114,63 @@ final class TuiLoop implements EventHandler, Renderer, AutoCloseable {
                         call(load);
                     }
                 }
+                case Intent.Slow slow -> call(slowCalls, slow);
                 default -> call(intent);
             }
         }
     }
 
+    private void call(Intent intent) {
+        call(calls, intent);
+    }
+
     /**
      * One REST call off the render thread; a list query that is no longer the latest is skipped.
      */
-    private void call(Intent intent) {
-        calls.execute(
+    private void call(ExecutorService thread, Intent intent) {
+        thread.execute(
                 () -> {
                     if (isStale(intent)) {
                         return;
                     }
-                    Supplier<List<Intent>> answer;
-                    try {
-                        answer = request(intent);
-                    } catch (KbException e) {
-                        answer = failure(intent, e.getMessage(), e.isUnreachable());
-                    } catch (RuntimeException e) {
-                        // As kb's own handler: the class, never a JDK message that may quote a
-                        // value; on this thread it would otherwise be printed over the screen.
-                        answer =
-                                failure(
-                                        intent,
-                                        "unexpected failure (" + e.getClass().getName() + ")",
-                                        false);
+                    Jobs.Job job = Jobs.Job.of(intent);
+                    if (job != null) {
+                        runner.runOnRenderThread(() -> apply(() -> state.jobStarted(job)));
                     }
-                    Supplier<List<Intent>> told = answer;
-                    runner.runOnRenderThread(() -> apply(told));
+                    answer(
+                            state,
+                            intent,
+                            this::request,
+                            told -> runner.runOnRenderThread(() -> apply(told)));
                 });
+    }
+
+    /**
+     * Tells {@code tell} what TuiState is to hear of {@code intent}: its answer, or its failure. A
+     * KbException is the server's words; any other failure only its class, never a JDK message that
+     * may quote a value. An Error is told too, so a job never stays running, and then thrown on.
+     */
+    static void answer(
+            TuiState state,
+            Intent intent,
+            Function<Intent, Supplier<List<Intent>>> request,
+            Consumer<Supplier<List<Intent>>> tell) {
+        Supplier<List<Intent>> answer;
+        try {
+            answer = request.apply(intent);
+        } catch (KbException e) {
+            answer = failure(state, intent, e.getMessage(), e.isUnreachable());
+        } catch (RuntimeException e) {
+            answer = failure(state, intent, unexpected(e), false);
+        } catch (Error e) {
+            tell.accept(failure(state, intent, unexpected(e), false));
+            throw e;
+        }
+        tell.accept(answer);
+    }
+
+    private static String unexpected(Throwable e) {
+        return "unexpected failure (" + e.getClass().getName() + ")";
     }
 
     /**
@@ -195,12 +232,15 @@ final class TuiLoop implements EventHandler, Renderer, AutoCloseable {
                 EditAnswer answer = api.unarchive(unarchive.id());
                 yield () -> state.written(intent, answer.batch(), 0);
             }
-            case Intent.Review call -> ReviewCalls.request(review, state, call);
+            case Intent.Data call -> DataCalls.request(api, state, call);
+            case Intent.Review call -> ReviewCalls.request(review, api, state, call);
+            case Intent.Slow slow -> JobCalls.request(maintenance, state, slow);
             case Intent.Quit quit -> List::of;
         };
     }
 
-    private Supplier<List<Intent>> failure(Intent intent, String message, boolean unreachable) {
+    private static Supplier<List<Intent>> failure(
+            TuiState state, Intent intent, String message, boolean unreachable) {
         return () -> {
             state.failed(intent, message, unreachable);
             return List.of();

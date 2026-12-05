@@ -125,9 +125,16 @@ Plan: `.engineering/tasks/plan.md`. Plan onaylandı 2026-11-01; devir: `.enginee
 - [x] H8a TUI 1 (`f398df5`) · [x] H8b TUI 2 (`9b0e6df`, `671ef6c`, `1e0f691`)
   Kanıt: birleşik `f3-client` `./mvnw -B clean verify` → exit 0 (kb-core 3233, kb-server 1708, kb-client 1328); git-lfs 3.7.1 ile LFS testleri 16/16, 0 skip; push `a1433dc` (2026-12-05)
 - [ ] H9b Native dağıtım (Windows: kb.exe, install.ps1 — W fazında)
+- [x] H8c TUI 3 — veri işlemleri: varlık ekle, fact kapat, ilişki kapat, salt okunur Cypher konsolu, secret listesi (değer yok)
+  Scope: kb-client/src/main/java/**/tui/**, kb-client/src/test/java/**/tui/**, docs/CLIENTS.md
+- [x] H8d TUI 4 — doküman ve bakım: doküman listesi/detay/ekle, tarama, sync, check, doctor
+  Scope: kb-client/src/main/java/**/tui/**, kb-client/src/test/java/**/tui/**, docs/CLIENTS.md
+  Depends: H8c
+  Kanıt: `./mvnw -B clean verify` → exit 0 (kb-core 3233, kb-server 1710, kb-client 1401); `*Pilot*` 3 kez 27/27; java-reviewer + security-reviewer bulgusuz, 6 öneri testle kapatıldı. Native koşulmadı (Mandrel yok).
 - [ ] CP5 Bitti tanımı: her işlem TUI'den
+  Kapsam kararı (2026-12-05): TUI dışı = `kb run`, `kb hook`, `kb init`, `kb import-memories`, `kb restore`, secret değeri (`secret show/set`, CLIENTS.md:118-119); sinyal ekranı `g` F4.
 
-## W — Windows desteği (kullanıcı: "şimdi, F3 ile birlikte", doğrudan Java; 2026-11-11)
+## W — Windows desteği (2026-12-05: kullanıcı erteledi, önce CP5; VM bu makinede yok) (kullanıcı: "şimdi, F3 ile birlikte", doğrudan Java; 2026-11-11)
 - [~] W0 ADR-0027 (`925de3b`) + Windows test makinesi: `tools/windows-vm/` (commit'siz), VM kurulu ama elle düzeltildi; temiz kurulum onay bekliyor
 - [x] W1 Yollar (%LOCALAPPDATA%, AGENTKB_HOME) + owner-only ACL (POSIX 0700 karşılığı) + `kb run` temp dosyası
 - [x] W2 `kb hook <olay>` alt komutu (W1+W2: `cdf5eb5`..`c69beb1`; NTFS sertleştirmesi 2026-12-05 commit'lendi: `fix(secrets)`, 3 tur security-reviewer) (bash/curl bağımlılığı kalkar)

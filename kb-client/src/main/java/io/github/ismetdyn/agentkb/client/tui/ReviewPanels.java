@@ -10,8 +10,11 @@ import dev.tamboui.toolkit.elements.Panel;
 import dev.tamboui.toolkit.elements.TextElement;
 import io.github.ismetdyn.agentkb.api.BatchAnswer;
 import io.github.ismetdyn.agentkb.api.ConflictsAnswer.Conflict;
+import io.github.ismetdyn.agentkb.api.CypherAnswer;
+import io.github.ismetdyn.agentkb.api.DocumentAnswer;
 import io.github.ismetdyn.agentkb.api.EntityAnswer;
 import io.github.ismetdyn.agentkb.api.ProposalsAnswer.Proposal;
+import io.github.ismetdyn.agentkb.api.SecretsAnswer;
 import io.github.ismetdyn.agentkb.client.tui.EntityLines.Line;
 import io.github.ismetdyn.agentkb.client.tui.Mode.Focus;
 import io.github.ismetdyn.agentkb.client.tui.Mode.Screen;
@@ -33,18 +36,26 @@ final class ReviewPanels {
         Screen screen = state.mode.screen();
         Review review = state.review;
         Rows<?> rows = review.rows(screen);
-        int visible = Math.max(1, height);
+        boolean table = screen == Screen.CYPHER;
+        int visible = Math.max(1, table ? height - 1 : height);
         int first = Math.max(0, rows.at() - visible + 1);
         List<Element> lines = new ArrayList<>();
+        if (table) {
+            lines.add(drawn(ToolLines.head(review.columns())).bold());
+        }
         for (int i = first; i < rows.items().size() && i < first + visible; i++) {
-            lines.add(item(review, screen, i, i == rows.at()));
+            lines.add(item(state, screen, i, i == rows.at()));
         }
         if (rows.items().isEmpty()) {
-            lines.add(
-                    text(screen == Screen.STALE ? "nothing stale" : "no " + screen.label()).dim());
+            lines.add(text(empty(screen)).dim());
         }
         if (rows.more() > 0) {
-            lines.add(text(rows.more() + " more not shown").dim().length(1));
+            // The documents' answer says only that more are left.
+            String more = screen == Screen.DOCUMENTS ? "" : rows.more() + " ";
+            lines.add(text(more + "more not shown").dim().length(1));
+        }
+        if (table && review.isTruncated()) {
+            lines.add(text("truncated: the server left out rows past its limit").dim().length(1));
         }
         return panel(title(screen), lines.toArray(Element[]::new))
                 .rounded()
@@ -86,12 +97,64 @@ final class ReviewPanels {
                         : box(state, "Batch", BatchLines.batch(batch), review.batches.line());
             }
             case STALE -> facts(state, entity, height);
+            case SECRETS, CYPHER, DOCUMENTS, MAINTENANCE -> tool(state);
             case RECORDS -> Panels.detail(state);
         };
     }
 
+    /** The detail of the secrets, cypher, documents and maintenance screens. */
+    private static Panel tool(TuiState state) {
+        Review review = state.review;
+        return switch (state.mode.screen()) {
+            case SECRETS -> {
+                SecretsAnswer.Secret secret = review.secrets.selected();
+                yield box(
+                        state,
+                        "Secret",
+                        secret == null ? List.of() : ToolLines.secret(secret),
+                        review.secrets.line());
+            }
+            case CYPHER -> {
+                CypherAnswer.Row row = review.cypher.selected();
+                yield box(
+                        state,
+                        "Row",
+                        row == null ? List.of() : ToolLines.cells(review.columns(), row),
+                        review.cypher.line());
+            }
+            case DOCUMENTS -> {
+                DocumentAnswer document = review.document();
+                yield document == null
+                        ? loading(state, "Document", review.documents.selected() != null)
+                        : box(
+                                state,
+                                "Document",
+                                ToolLines.document(document),
+                                review.documents.line());
+            }
+            case MAINTENANCE -> {
+                Jobs.Job job = review.jobs.selected();
+                yield box(
+                        state,
+                        job == null ? "Output" : job.id(),
+                        job == null ? List.of() : ToolLines.output(state.jobs, job),
+                        review.jobs.line());
+            }
+            default -> throw new IllegalStateException("not a tool screen: " + state.mode.screen());
+        };
+    }
+
+    private static String empty(Screen screen) {
+        return switch (screen) {
+            case STALE -> "nothing stale";
+            case CYPHER -> "no rows";
+            default -> "no " + screen.label();
+        };
+    }
+
     /** Row {@code i} of the screen's list; a stale hit is drawn as a search hit. */
-    private static TextElement item(Review review, Screen screen, int i, boolean selected) {
+    private static TextElement item(TuiState state, Screen screen, int i, boolean selected) {
+        Review review = state.review;
         if (screen == Screen.STALE) {
             return Panels.row(Listing.Row.of(review.stale.items().get(i)), selected);
         }
@@ -99,6 +162,10 @@ final class ReviewPanels {
                 switch (screen) {
                     case CONFLICTS -> ReviewLines.row(review.conflicts.items().get(i));
                     case PROPOSALS -> ReviewLines.row(review.proposals.items().get(i));
+                    case SECRETS -> ToolLines.row(review.secrets.items().get(i));
+                    case CYPHER -> ToolLines.row(review.cypher.items().get(i));
+                    case DOCUMENTS -> ToolLines.row(review.documents.items().get(i));
+                    case MAINTENANCE -> ToolLines.row(review.jobs.items().get(i), state.jobs);
                     default -> BatchLines.row(review.batches.items().get(i));
                 };
         String mark = line.faded() ? "○ " : "● ";

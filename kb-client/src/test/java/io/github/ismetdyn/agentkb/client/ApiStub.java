@@ -13,6 +13,10 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.regex.Pattern;
 
 /**
@@ -41,13 +45,20 @@ public final class ApiStub implements AutoCloseable {
     private record Answer(int status, String json, Map<String, String> headers) {}
 
     private final Map<String, Answer> answers = new ConcurrentHashMap<>();
+    private static final long HOLD_LIMIT_SECONDS = 30;
+
     private final Map<String, Duration> delays = new ConcurrentHashMap<>();
+    private final Map<String, CountDownLatch> holds = new ConcurrentHashMap<>();
     private final List<Request> requests = new CopyOnWriteArrayList<>();
     private final HttpServer server;
+    private final ExecutorService handlers = Executors.newVirtualThreadPerTaskExecutor();
 
     public ApiStub() throws IOException {
         server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
         server.createContext("/", this::handle);
+        // A thread per request: a delayed answer must not hold back the next request, as a
+        // real server's would not (kb tui's long calls run beside its lists).
+        server.setExecutor(handlers);
         server.start();
     }
 
@@ -56,7 +67,7 @@ public final class ApiStub implements AutoCloseable {
     }
 
     /** As above with response {@code headers}, e.g. {@code Upload-Offset}. */
-    ApiStub answer(
+    public ApiStub answer(
             String method, String path, int status, String json, Map<String, String> headers) {
         answers.put(method + " " + path, new Answer(status, json, Map.copyOf(headers)));
         return this;
@@ -69,6 +80,23 @@ public final class ApiStub implements AutoCloseable {
     public ApiStub delay(String method, String path, Duration delay) {
         delays.put(method + " " + path, delay);
         return this;
+    }
+
+    /**
+     * Holds the answer to {@code <METHOD> <path>} until the returned latch counts down (at most
+     * {@link #HOLD_LIMIT_SECONDS}); the request is recorded first, so a test waits for the request,
+     * not for time.
+     */
+    public CountDownLatch hold(String method, String path) {
+        CountDownLatch gate = new CountDownLatch(1);
+        holds.put(method + " " + path, gate);
+        return gate;
+    }
+
+    /** Whether a {@code <METHOD> <path>} request came. */
+    public boolean received(String method, String path) {
+        return requests.stream()
+                .anyMatch(r -> r.method().equals(method) && r.rawPath().equals(path));
     }
 
     public String url() {
@@ -104,12 +132,16 @@ public final class ApiStub implements AutoCloseable {
                             received));
             String key = exchange.getRequestMethod() + " " + rawPath;
             Duration delay = delays.get(key);
-            if (delay != null) {
-                try {
+            CountDownLatch gate = holds.get(key);
+            try {
+                if (delay != null) {
                     Thread.sleep(delay.toMillis());
-                } catch (InterruptedException e) {
-                    Thread.currentThread().interrupt();
                 }
+                if (gate != null && !gate.await(HOLD_LIMIT_SECONDS, TimeUnit.SECONDS)) {
+                    throw new IllegalStateException("held " + key + " was never let go");
+                }
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
             }
             Answer answer = answers.get(key);
             if (answer == null) {
@@ -128,5 +160,6 @@ public final class ApiStub implements AutoCloseable {
     @Override
     public void close() {
         server.stop(0);
+        handlers.shutdownNow();
     }
 }

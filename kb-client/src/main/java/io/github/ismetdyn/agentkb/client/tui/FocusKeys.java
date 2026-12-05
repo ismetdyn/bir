@@ -115,10 +115,12 @@ final class FocusKeys {
         return question.chosen() && key.isKey(KeyCode.ENTER) ? List.of(question.send()) : List.of();
     }
 
+    /** ↑↓, j k and PgUp PgDn scroll the keys; Esc, ? or q close. */
     static List<Intent> help(TuiState s, KeyEvent key) {
         if (key.isKey(KeyCode.ESCAPE) || key.isChar('?') || key.isChar('q')) {
             s.mode.close();
         }
+        s.mode.scrollHelp(Keys.step(key));
         return List.of();
     }
 

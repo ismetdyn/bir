@@ -6,7 +6,10 @@ import java.util.ArrayList;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
 
-/** The edit (e), fact (a), relation (r) and activity filter (f) forms, each with its own id. */
+/**
+ * The edit (e), fact (a), relation (r), entity (+), Cypher (Q), document (i), scan (1) and activity
+ * filter (f) forms, each with its own id.
+ */
 final class FormTemplates {
 
     private FormTemplates() {}
@@ -73,6 +76,59 @@ final class FormTemplates {
                 "Add a relation from " + id,
                 f -> new Intent.AddRelation(id, f.get(0).value(), f.get(1).value(), form),
                 List.of(new Field("type", "", types), new Field("target", "", List.of())));
+    }
+
+    /** Entity type (picked from the schema's types) and the new id; kb add's two arguments. */
+    static Form entity(long form, @Nullable SchemaAnswer schema) {
+        List<String> types =
+                schema == null
+                        ? List.of()
+                        : schema.entityTypes().stream()
+                                .map(SchemaAnswer.EntityType::label)
+                                .toList();
+        return new Form(
+                form,
+                "Add an entity",
+                f -> new Intent.AddEntity(f.get(0).value(), f.get(1).value(), form),
+                List.of(new Field("entity type", "", types), new Field("id", "", List.of())));
+    }
+
+    /** One read-only query, the last one to start with; the server's CypherGuard decides. */
+    static Form cypher(long form, Review review) {
+        return new Form(
+                form,
+                "Cypher (read-only)",
+                f -> review.query(f.get(0).value(), form),
+                List.of(new Field("query", review.lastQuery(), List.of())));
+    }
+
+    /**
+     * kb doc add's file (relative to the directory kb runs in), name and about; a blank option is
+     * left out. The form waits for the upload's answer.
+     */
+    static Form document(long form) {
+        return new Form(
+                form,
+                "Add a document",
+                f ->
+                        new Intent.AddDocument(
+                                f.get(0).value(), f.get(1).value(), f.get(2).value(), form),
+                List.of(
+                        new Field("file", "", List.of()),
+                        new Field("name (optional)", "", List.of()),
+                        new Field("about (optional)", "", List.of())));
+    }
+
+    /**
+     * kb scan's directory; Enter starts the scan and closes the form at once, the answer comes on
+     * the maintenance screen.
+     */
+    static Form scan(long form) {
+        return new Form(
+                form,
+                "Scan a project directory",
+                f -> new Intent.Scan(f.get(0).value()),
+                List.of(new Field("directory", "", List.of())));
     }
 
     /**

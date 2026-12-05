@@ -94,16 +94,7 @@ final class Commands {
                                             ? needsEntity(s)
                                             : "not archived"),
                     new Command(
-                            "reload",
-                            "Reload the screen",
-                            "",
-                            null,
-                            s ->
-                                    s.mode.screen() == RECORDS
-                                            ? List.of(
-                                                    new Intent.LoadSchema(), s.listing.load(false))
-                                            : List.of(s.review.load(s.mode.screen())),
-                            s -> null),
+                            "reload", "Reload the screen", "", null, Commands::reload, s -> null),
                     screen("conflicts", "Conflicts: the values waiting", "c", Screen.CONFLICTS),
                     screen("proposals", "Proposals: accept or reject", "p", Screen.PROPOSALS),
                     screen("activity", "Activity: the batches, revert", "l", Screen.ACTIVITY),
@@ -172,6 +163,70 @@ final class Commands {
                                             Questions.verify(
                                                     s.detail.entity().id(), Questions.fact(s))),
                             Questions::unverifiable),
+                    new Command(
+                            "add-entity",
+                            "Add an entity: type and id",
+                            "+",
+                            RECORDS,
+                            s -> form(s, id -> FormTemplates.entity(id, s.forms.schema())),
+                            s -> null),
+                    new Command(
+                            "close",
+                            "Close the fact or relation at the detail line",
+                            "-",
+                            RECORDS,
+                            s -> ask(s, Questions.close(s.detail.entity().id(), s.detail.item())),
+                            Questions::unclosable),
+                    new Command(
+                            "cypher",
+                            "Cypher console, read-only",
+                            "Q",
+                            null,
+                            s -> form(s, id -> FormTemplates.cypher(id, s.review)),
+                            s -> null),
+                    screen(
+                            "secrets",
+                            "Secrets: names and placeholders, never a value",
+                            "S",
+                            Screen.SECRETS),
+                    screen(
+                            "documents",
+                            "Documents: the store, newest first",
+                            "D",
+                            Screen.DOCUMENTS),
+                    new Command(
+                            "add-document",
+                            "Add a file to the document store",
+                            "i",
+                            Screen.DOCUMENTS,
+                            s -> form(s, FormTemplates::document),
+                            s -> null),
+                    new Command(
+                            "maintenance",
+                            "Maintenance: scan, sync, check, doctor",
+                            "m",
+                            null,
+                            s -> {
+                                s.mode.show(Screen.MAINTENANCE);
+                                return List.of();
+                            },
+                            s -> null),
+                    job(
+                            Jobs.Job.SCAN,
+                            "Scan a project directory",
+                            s -> form(s, FormTemplates::scan)),
+                    job(
+                            Jobs.Job.SYNC,
+                            "Sync: merge the remote, commit, push",
+                            s -> ask(s, Questions.sync())),
+                    job(
+                            Jobs.Job.CHECK,
+                            "Check the graph, snapshot and repository",
+                            s -> List.of(new Intent.Check())),
+                    job(
+                            Jobs.Job.DOCTOR,
+                            "Doctor: git, git-lfs, repo, data dir",
+                            s -> List.of(new Intent.Doctor())),
                     new Command("help", "Show the keys", "?", null, overlay(Focus.HELP), s -> null),
                     new Command(
                             "palette",
@@ -200,6 +255,21 @@ final class Commands {
     static List<Intent> records(TuiState s) {
         s.mode.show(RECORDS);
         return List.of(s.listing.load(false));
+    }
+
+    /** The screen's list again; the maintenance screen's jobs are not a server list. */
+    private static List<Intent> reload(TuiState s) {
+        return switch (s.mode.screen()) {
+            case RECORDS -> List.of(new Intent.LoadSchema(), s.listing.load(false));
+            case MAINTENANCE -> List.of();
+            default -> List.of(s.review.load(s.mode.screen()));
+        };
+    }
+
+    /** A maintenance job, on its screen, by its key; one run at a time. */
+    private static Command job(Jobs.Job job, String label, Function<TuiState, List<Intent>> run) {
+        return new Command(
+                job.id(), label, job.key(), Screen.MAINTENANCE, run, s -> s.jobs.blocked(job));
     }
 
     /** Shows a review screen and asks for its list. */

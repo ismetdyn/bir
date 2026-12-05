@@ -56,6 +56,15 @@ final class Detail {
         scroll = Math.clamp((long) scroll + lines, 0, Math.max(0, last));
     }
 
+    /** The fact or relation at the top line, null if that line shows neither. */
+    @Nullable Record item() {
+        if (entity == null) {
+            return null;
+        }
+        List<EntityLines.Line> lines = EntityLines.of(entity);
+        return scroll < lines.size() ? lines.get(scroll).item() : null;
+    }
+
     /** Why a command that needs the record cannot run, null if it can. */
     @Nullable String blocked(@Nullable String selected) {
         if (selected == null) {

@@ -99,8 +99,17 @@ Risk: henüz 0.x sürümü. TUI ince bir istemci olduğu için gerekirse Go/Bubb
 | Öneriler | `p`; `y`, `x` | Bütün durumlar, açıklar önce; içerik, kanıt, ret notu; `y` kabul, `x` notlu ret (onaylı) |
 | Aktivite | `l`; `f`, `z` | Parti listesi, `f` kaynak/zaman filtresi, partinin değişiklikleri; `z` geri alma (onaylı) |
 | Bayat | `s`; `v` | Doğrulanacaklar; `v` "doğruladım": seçili fact'in saklı değeri sunucuda `user` olarak yeniden yazılır (onaylı) |
+| Varlık ekle | `+` | Form: tür (şemadan seçilir) ve id → `POST /entities` (`kb add`); boş alan gönderilmez, sunucu eksik alanı adıyla reddeder; ret formda görünür |
+| Kapat | `-` | Detayda (`↵`, `↑↓`) en üstteki, ters renkli satırın açık fact'i ya da ilişkisi; onaylı → `POST /facts/{id}/close` / `POST /relations/{id}/close` (`kb fact close`, `kb rel close`); tarihçe kalır. Kapalı satır `closed already`, başka satır `the line is not a fact or a relation` |
+| Cypher | `Q` | Salt okunur sorgu formu (son sorguyla açılır) → `POST /cypher` (`kb cypher`); sonuç tablosu `cypher` ekranında (başlık satırı, `truncated` notu), seçili satır sağda sütun sütun; `CypherGuard` reddi (yazma, `secret_value`) formda; palette `reload` sorguyu yeniden koşar |
+| Secret'lar | `S` | `GET /secrets` (`kb secret list`): id, placeholder, bu makinede değer var/yok; değer hiçbir yolda istenmez, gösterilmez |
+| Dokümanlar | `D`; `i` | `GET /documents` (en yenisi önce, `more` satırı), seçilenin detayı `GET /documents/{id}` (`kb doc list`, `kb doc show`); `i` formu dosya yolu (kb'nin çalıştığı dizine göre), isteğe bağlı ad ve `about` alır ve `kb doc add`'in aynı parçalı yüklemesiyle gönderir; ret formda, sıkıştırılmış dosya uyarısı ileti satırında |
+| Bakım | `m`; `1` `2` `3` `4` | `1` tarama (dizin formu → `POST /scan`), `2` sync (onaylı → `POST /sync`), `3` check (`GET /check`), `4` doctor (`GET /doctor`); ayrı bir arka plan iş parçacığında koşar, ekran ve listeler bu sırada çalışmaya devam eder; işler sırayla koşar: önündeki iş bitene kadar satır `waiting…`, çağrısı çıkınca `running…`, sonra `done`/`failed`; çıktı sağda kb'nin yazdığı gibi, ret kırmızı; bekleyen ya da koşan iş ikinci kez gönderilmez (`waiting already`, `running already`); kb tui kapanınca süren çağrı kesilir; bir çağrı en çok kb'nin kendi süresi (5 dk) kadar bekler |
 | Sinyaller | `g` | Açık sinyaller ve "Atılanlar" (hiçbir şey üretmeden kapananlar, nedeniyle); yeniden açınca küratör tekrar bakar |
-| Yardım, palet, çıkış | `?`, `:`, `q` | Tuşlar ve palet aynı komut tablosundan; `Ctrl+C` her yerde çıkar |
+| Yardım, palet, çıkış | `?`, `:`, `q` | Tuşlar ve palet aynı komut tablosundan; ekrana sığmayan yardım `↑↓`/`PgUp PgDn` ile kayar, palet seçili satırı görünür tutar; `Ctrl+C` her yerde çıkar |
+
+TUI dışında kalanlar (CLI'dan): `kb run` (değeri alt sürece verir), `kb hook`, `kb init`, `kb import-memories`,
+`kb restore` ve secret değeri (`kb secret set`, `kb secret show`; TUI değeri hiçbir yolda istemez, göstermez).
 
 H8a'da çıkanlar (arama, detay, düzenleme, arşiv; `c p l s` H8b'de, `g` F4'te):
 

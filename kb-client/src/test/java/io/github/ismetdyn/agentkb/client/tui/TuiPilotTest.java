@@ -120,8 +120,16 @@ class TuiPilotTest {
 
             tui.pilot().press('?');
             tui.awaitScreen("Keys");
+            // The table is taller than the 30 rows: PgDn pages through it, a page each.
+            StringBuilder seen = new StringBuilder(tui.text());
+            for (int top = Keys.PAGE; top < Commands.ALL.size(); top += Keys.PAGE) {
+                tui.pilot().press(KeyCode.PAGE_DOWN);
+                tui.awaitScreen("↑↓ more keys (" + (top + 1) + "–");
+                seen.append(tui.text());
+            }
+            assertThat(tui.text()).contains("↑↓ more keys");
             for (Command command : Commands.ALL) {
-                assertThat(tui.text()).contains(command.label() + "  (" + command.id() + ")");
+                assertThat(seen.toString()).contains(command.label() + "  (" + command.id() + ")");
             }
             tui.pilot().press(KeyCode.ESCAPE);
             tui.pilot().press('q');

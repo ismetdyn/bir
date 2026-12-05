@@ -49,6 +49,8 @@ final class Panels {
             lines.add(text(state.listing.selectedId() == null ? "" : "loading…").dim());
         } else {
             List<EntityLines.Line> all = EntityLines.of(entity);
+            // In the detail the top line is the one the close command (-) takes.
+            boolean marked = state.mode.under() == Focus.DETAIL;
             for (EntityLines.Line line :
                     all.subList(Math.min(state.detail.scroll(), all.size()), all.size())) {
                 TextElement drawn = text(line.text()).ellipsis().length(1);
@@ -56,6 +58,10 @@ final class Panels {
                     drawn.dim();
                 }
                 lines.add(line.alert() ? drawn.red() : drawn);
+                if (marked) {
+                    drawn.reversed();
+                    marked = false;
+                }
             }
         }
         return panel(
@@ -84,7 +90,7 @@ final class Panels {
     }
 
     static Color border(TuiState state, Focus... panel) {
-        Focus shown = state.mode.isOverlay() ? state.mode.back() : state.mode.focus();
+        Focus shown = state.mode.under();
         for (Focus focus : panel) {
             if (focus == shown) {
                 return Color.CYAN;

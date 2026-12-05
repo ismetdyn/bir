@@ -13,11 +13,18 @@ import org.jspecify.annotations.Nullable;
  */
 final class EntityLines {
 
-    /** {@code alert} for what needs the user: a conflict or an archived entity. */
-    record Line(String text, boolean faded, boolean alert) {
+    /**
+     * {@code alert} for what needs the user: a conflict or an archived entity. {@code item} is the
+     * fact or relation the line shows, else null; the close command (-) takes it.
+     */
+    record Line(String text, boolean faded, boolean alert, @Nullable Record item) {
 
         Line {
             text = Keys.flat(text);
+        }
+
+        Line(String text, boolean faded, boolean alert) {
+            this(text, faded, alert, null);
         }
 
         static Line plain(String text) {
@@ -85,7 +92,8 @@ final class EntityLines {
                         + mark
                         + end,
                 closed,
-                marked && !closed);
+                marked && !closed,
+                fact);
     }
 
     /** Out with →, in with ←; an ended relation faded with its end. */
@@ -105,7 +113,8 @@ final class EntityLines {
                         + date(relation.validFrom())
                         + end,
                 ended,
-                false);
+                false,
+                relation);
     }
 
     /** The day of an ISO-8601 time; a shorter text (an imported record's) as it is. */

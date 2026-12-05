@@ -29,13 +29,13 @@ final class Dialogs {
     private Dialogs() {}
 
     /** The dialog of the focus, null if none. */
-    static @Nullable Element over(TuiState state, int screenWidth) {
+    static @Nullable Element over(TuiState state, int screenWidth, int screenHeight) {
         int width = Math.max(1, Math.min(WIDTH, screenWidth - MARGIN));
         return switch (state.mode.focus()) {
             case FORM -> form(state.forms, width).width(width);
             case CONFIRM -> confirm(state).width(width);
-            case HELP -> help().width(width);
-            case PALETTE -> palette(state).width(width);
+            case HELP -> help(state.mode.helpTop(), screenHeight).width(width);
+            case PALETTE -> palette(state, screenHeight).width(width);
             default -> null;
         };
     }
@@ -124,9 +124,16 @@ final class Dialogs {
                 .borderColor(Color.YELLOW);
     }
 
-    private static DialogElement help() {
+    /**
+     * The command table from row {@code top} on, as many rows as the terminal's {@code height}
+     * holds; ↑↓ scroll it when it is taller.
+     */
+    private static DialogElement help(int top, int height) {
         List<Element> lines = new ArrayList<>();
-        for (Command command : Commands.ALL) {
+        int shown = Math.max(1, height - MARGIN - BORDERS - 1);
+        List<Command> all = Commands.ALL;
+        int last = Math.min(all.size(), top + shown);
+        for (Command command : all.subList(Math.min(top, last), last)) {
             lines.add(
                     text(pad(command.key())
                                     + command.label()
@@ -136,16 +143,35 @@ final class Dialogs {
                                     + ")")
                             .ellipsis());
         }
-        lines.add(text(pad("") + "↑↓ j k move, PgUp PgDn page, Esc back, Ctrl+C quit").dim());
+        boolean cut = top > 0 || last < all.size();
+        lines.add(
+                text(pad("")
+                                + (cut
+                                        ? "↑↓ more keys ("
+                                                + (top + 1)
+                                                + "–"
+                                                + last
+                                                + " of "
+                                                + all.size()
+                                                + "), "
+                                        : "")
+                                + "↑↓ j k move, PgUp PgDn page, Esc back, Ctrl+C quit")
+                        .dim()
+                        .ellipsis());
         return dialog("Keys", lines.toArray(Element[]::new)).rounded();
     }
 
-    /** A row that cannot run now is dim with its reason. */
-    private static DialogElement palette(TuiState state) {
+    /**
+     * A row that cannot run now is dim with its reason; as many rows as the terminal's {@code
+     * height} holds, the chosen one among them.
+     */
+    private static DialogElement palette(TuiState state, int height) {
         List<Element> lines = new ArrayList<>();
         lines.add(text(": " + state.palette.query() + TuiView.CURSOR).bold());
         List<Command> commands = state.palette.rows();
-        for (int i = 0; i < commands.size(); i++) {
+        int shown = Math.max(1, height - MARGIN - BORDERS - 1);
+        int first = Math.max(0, state.palette.at() - shown + 1);
+        for (int i = first; i < commands.size() && i < first + shown; i++) {
             Command command = commands.get(i);
             String reason = command.why(state);
             TextElement line =

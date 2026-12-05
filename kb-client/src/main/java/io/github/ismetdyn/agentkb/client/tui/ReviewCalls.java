@@ -3,10 +3,14 @@ package io.github.ismetdyn.agentkb.client.tui;
 import io.github.ismetdyn.agentkb.api.ActivityAnswer;
 import io.github.ismetdyn.agentkb.api.BatchAnswer;
 import io.github.ismetdyn.agentkb.api.ConflictsAnswer;
+import io.github.ismetdyn.agentkb.api.DocumentAnswer;
+import io.github.ismetdyn.agentkb.api.DocumentListAnswer;
 import io.github.ismetdyn.agentkb.api.EditAnswer;
 import io.github.ismetdyn.agentkb.api.ProposalsAnswer;
 import io.github.ismetdyn.agentkb.api.RevertAnswer;
 import io.github.ismetdyn.agentkb.api.SearchAnswer;
+import io.github.ismetdyn.agentkb.api.SecretsAnswer;
+import io.github.ismetdyn.agentkb.client.KbApi;
 import io.github.ismetdyn.agentkb.client.ReviewApi;
 import java.util.List;
 import java.util.function.Supplier;
@@ -25,10 +29,33 @@ final class ReviewCalls {
      * @throws io.github.ismetdyn.agentkb.client.KbException if the server refuses or cannot be
      *     reached; TuiLoop hands it to TuiState
      */
-    static Supplier<List<Intent>> request(ReviewApi api, TuiState state, Intent.Review intent) {
+    static Supplier<List<Intent>> request(
+            ReviewApi api, KbApi kb, TuiState state, Intent.Review intent) {
         Review review = state.review;
         return switch (intent) {
+            case Intent.LoadReview load when load.screen() == Mode.Screen.SECRETS -> {
+                SecretsAnswer answer = kb.secrets(LIMIT);
+                yield () ->
+                        review.loaded(review.secrets, load.seq(), answer.secrets(), answer.more());
+            }
+            case Intent.LoadReview load when load.screen() == Mode.Screen.DOCUMENTS -> {
+                DocumentListAnswer answer = kb.documents(LIMIT);
+                // The server says only whether more are left, not how many: one stands for them.
+                yield () ->
+                        review.loaded(
+                                review.documents,
+                                load.seq(),
+                                answer.documents(),
+                                answer.more() ? 1 : 0);
+            }
             case Intent.LoadReview load -> list(api, review, load);
+            case Intent.OpenDocument open -> {
+                DocumentAnswer answer = kb.document(open.id());
+                yield () -> {
+                    review.documentLoaded(open.id(), answer);
+                    return List.of();
+                };
+            }
             case Intent.OpenBatch open -> {
                 BatchAnswer answer = api.batch(open.batch(), LIMIT);
                 yield () -> {
@@ -79,8 +106,9 @@ final class ReviewCalls {
                 SearchAnswer answer = api.stale(LIMIT);
                 yield () -> review.loaded(review.stale, seq, answer.hits(), answer.more());
             }
-            case RECORDS ->
-                    throw new IllegalArgumentException("the records screen has no review list");
+            case RECORDS, SECRETS, CYPHER, DOCUMENTS, MAINTENANCE ->
+                    throw new IllegalArgumentException(
+                            "the " + load.screen().label() + " screen has no review list");
         };
     }
 }

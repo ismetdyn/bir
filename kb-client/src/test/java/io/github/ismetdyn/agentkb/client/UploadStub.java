@@ -92,8 +92,11 @@ final class UploadStub implements AutoCloseable {
     }
 
     KbProcess.Result kb(Path workDir, String... args) {
-        return KbProcess.run(
-                "http://127.0.0.1:" + server.getAddress().getPort(), "", workDir, args);
+        return KbProcess.run(url(), "", workDir, args);
+    }
+
+    String url() {
+        return "http://127.0.0.1:" + server.getAddress().getPort();
     }
 
     static String sha256(byte[] bytes) {

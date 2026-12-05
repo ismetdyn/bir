@@ -128,6 +128,32 @@ final class DocCommands {
 
             @Override
             public Integer call() {
+                MaintenanceApi.AddedDocument added = added(SecretApi.serverUrl());
+                spec.commandLine()
+                        .getOut()
+                        .println(
+                                AnswerText.line(
+                                        added.created() ? "added" : "already stored",
+                                        added.id(),
+                                        added.path()));
+                if (added.compressed()) {
+                    spec.commandLine()
+                            .getErr()
+                            .println(
+                                    "kb: warning: "
+                                            + shown()
+                                            + " is compressed or a container (zip, gzip, PDF, 7z,"
+                                            + " xz, zstd, bzip2); content inside it was not"
+                                            + " scanned for secrets");
+                }
+                return 0;
+            }
+
+            /**
+             * The upload of {@code file} to the server at {@code server} and its completion; kb tui
+             * adds a document through it too (MaintenanceApi).
+             */
+            MaintenanceApi.AddedDocument added(String server) {
                 Path path;
                 try {
                     path = Path.of(file);
@@ -141,7 +167,6 @@ final class DocCommands {
                                     + shown());
                 }
                 Content content = hash(path);
-                String server = SecretApi.serverUrl();
                 upload(
                         new JsonApi(server),
                         new JsonApi(server, JsonApi.REQUEST_TIMEOUT, LOST),
@@ -156,24 +181,11 @@ final class DocCommands {
                                         completion(content.sha256(), path)
                                                 .getBytes(StandardCharsets.UTF_8));
                 Json.Fields document = Json.Fields.of(added.body(), "the document answer");
-                spec.commandLine()
-                        .getOut()
-                        .println(
-                                AnswerText.line(
-                                        added.status() == CREATED ? "added" : "already stored",
-                                        document.text("id"),
-                                        document.text("path")));
-                if (content.compressed()) {
-                    spec.commandLine()
-                            .getErr()
-                            .println(
-                                    "kb: warning: "
-                                            + shown()
-                                            + " is compressed or a container (zip, gzip, PDF, 7z,"
-                                            + " xz, zstd, bzip2); content inside it was not"
-                                            + " scanned for secrets");
-                }
-                return 0;
+                return new MaintenanceApi.AddedDocument(
+                        added.status() == CREATED,
+                        document.text("id"),
+                        document.text("path"),
+                        content.compressed());
             }
 
             /**

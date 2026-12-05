@@ -1,10 +1,14 @@
 package io.github.ismetdyn.agentkb.client;
 
+import io.github.ismetdyn.agentkb.api.CypherAnswer;
+import io.github.ismetdyn.agentkb.api.DocumentAnswer;
+import io.github.ismetdyn.agentkb.api.DocumentListAnswer;
 import io.github.ismetdyn.agentkb.api.EditAnswer;
 import io.github.ismetdyn.agentkb.api.EntityAnswer;
 import io.github.ismetdyn.agentkb.api.EntityListAnswer;
 import io.github.ismetdyn.agentkb.api.SchemaAnswer;
 import io.github.ismetdyn.agentkb.api.SearchAnswer;
+import io.github.ismetdyn.agentkb.api.SecretsAnswer;
 import io.github.ismetdyn.agentkb.api.WriteAnswer;
 import java.time.Duration;
 import java.util.List;
@@ -13,10 +17,10 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * The REST calls of kb search, edit, fact set, rel add, archive and unarchive and of {@code kb tui}
- * as kb-api records (docs/CLIENTS.md §1): one place builds each request, the server checks and
- * refuses. Every call goes through JsonApi, so its text comes back without control characters and a
- * refusal is a KbException with the server's error and hint. No call here reaches a secret value
- * (invariant 2).
+ * (its records, add, close, Cypher, secrets and documents screens) as kb-api records
+ * (docs/CLIENTS.md §1): one place builds each request, the server checks and refuses. Every call
+ * goes through JsonApi, so its text comes back without control characters and a refusal is a
+ * KbException with the server's error and hint. No call here reaches a secret value (invariant 2).
  */
 public final class KbApi {
 
@@ -135,5 +139,60 @@ public final class KbApi {
     public EditAnswer unarchive(String id) {
         return Json.toRecord(
                 api.post(ENTITY + RequestText.segment(id) + "/unarchive", "{}"), EditAnswer.class);
+    }
+
+    /**
+     * {@code POST /entities}: a new entity without facts. A blank {@code type} or {@code id} is
+     * left out, so the server names what is missing.
+     */
+    public WriteAnswer addEntity(String type, String id) {
+        StringJoiner body = new StringJoiner(", ", "{", "}");
+        if (!id.isBlank()) {
+            body.add("\"id\": " + RequestText.quote(id));
+        }
+        if (!type.isBlank()) {
+            body.add("\"type\": " + RequestText.quote(type));
+        }
+        return Json.toRecord(api.post("/api/v1/entities", body.toString()), WriteAnswer.class);
+    }
+
+    /** As kb fact close: the fact stays as history. */
+    public EditAnswer closeFact(String fact) {
+        return Json.toRecord(
+                api.post("/api/v1/facts/" + RequestText.segment(fact) + "/close", "{}"),
+                EditAnswer.class);
+    }
+
+    /** As kb rel close: the relation stays as history. */
+    public EditAnswer closeRelation(String relation) {
+        return Json.toRecord(
+                api.post("/api/v1/relations/" + RequestText.segment(relation) + "/close", "{}"),
+                EditAnswer.class);
+    }
+
+    /** As kb cypher: the server's CypherGuard refuses a write or {@code secret_value}. */
+    public CypherAnswer cypher(String query) {
+        return Json.toRecord(
+                api.post("/api/v1/cypher", "{\"query\": " + RequestText.quote(query) + "}"),
+                CypherAnswer.class);
+    }
+
+    /** As kb doc list: newest first. */
+    public DocumentListAnswer documents(int limit) {
+        return Json.toRecord(
+                api.get(RequestText.query("/api/v1/documents", "limit", limit)),
+                DocumentListAnswer.class);
+    }
+
+    /** As kb doc show. */
+    public DocumentAnswer document(String id) {
+        return Json.toRecord(
+                api.get("/api/v1/documents/" + RequestText.segment(id)), DocumentAnswer.class);
+    }
+
+    /** As kb secret list: ids, names and placeholders; the answer holds no value. */
+    public SecretsAnswer secrets(int limit) {
+        return Json.toRecord(
+                api.get(RequestText.query("/api/v1/secrets", "limit", limit)), SecretsAnswer.class);
     }
 }

@@ -48,7 +48,7 @@ final class TuiView {
                         message(state).length(1),
                         text(hints(state)).dim().ellipsis().length(1))
                 .render(frame, area, RenderContext.empty());
-        Element dialog = Dialogs.over(state, area.width());
+        Element dialog = Dialogs.over(state, area.width(), area.height());
         if (dialog != null) {
             dialog.render(frame, area, RenderContext.empty());
         }
@@ -68,7 +68,11 @@ final class TuiView {
                                     + shown(activity.since())
                                     + "]"
                             : "";
-            return text(server + "[" + screen.label() + "]" + filter).bold().ellipsis();
+            String query =
+                    screen == Screen.CYPHER
+                            ? GAP + "query: " + Keys.flat(state.review.lastQuery())
+                            : "";
+            return text(server + "[" + screen.label() + "]" + filter + query).bold().ellipsis();
         }
         String query = state.listing.query();
         boolean searching = state.mode.focus() == Focus.SEARCH;
