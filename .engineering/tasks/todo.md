@@ -124,14 +124,15 @@ Plan: `.engineering/tasks/plan.md`. Plan onaylandı 2026-11-01; devir: `.enginee
   Kanıt: `e292dff`; gerçek Mandrel native ile uçtan uca (dry-run yazmaz, 2. koşu değişmez). Native build bu makinede çalışıyor.
 - [x] H8a TUI 1 (`f398df5`) · [x] H8b TUI 2 (`9b0e6df`, `671ef6c`, `1e0f691`)
   Kanıt: birleşik `f3-client` `./mvnw -B clean verify` → exit 0 (kb-core 3233, kb-server 1708, kb-client 1328); git-lfs 3.7.1 ile LFS testleri 16/16, 0 skip; push `a1433dc` (2026-12-05)
-- [ ] H9b Native dağıtım (Windows: kb.exe, install.ps1 — W fazında)
+- [ ] H9b Native dağıtım (Windows: kb.exe, install.ps1) → W4'e taşındı; Linux native H9a ile tamam
 - [x] H8c TUI 3 — veri işlemleri: varlık ekle, fact kapat, ilişki kapat, salt okunur Cypher konsolu, secret listesi (değer yok)
   Scope: kb-client/src/main/java/**/tui/**, kb-client/src/test/java/**/tui/**, docs/CLIENTS.md
 - [x] H8d TUI 4 — doküman ve bakım: doküman listesi/detay/ekle, tarama, sync, check, doctor
   Scope: kb-client/src/main/java/**/tui/**, kb-client/src/test/java/**/tui/**, docs/CLIENTS.md
   Depends: H8c
   Kanıt: `./mvnw -B clean verify` → exit 0 (kb-core 3233, kb-server 1710, kb-client 1401); `*Pilot*` 3 kez 27/27; java-reviewer + security-reviewer bulgusuz, 6 öneri testle kapatıldı. Native koşulmadı (Mandrel yok).
-- [ ] CP5 Bitti tanımı: her işlem TUI'den
+- [x] CP5 Bitti tanımı: her işlem TUI'den
+  Kanıt: `f67b461`; native `-Pnative verify` → exit 0, KbNativeIT 16/16, `kb` 42.011.768 bayt (< 50 MB), `--help` medyan 10 ms (Mandrel 23.1.13, 2026-12-05)
   Kapsam kararı (2026-12-05): TUI dışı = `kb run`, `kb hook`, `kb init`, `kb import-memories`, `kb restore`, secret değeri (`secret show/set`, CLIENTS.md:118-119); sinyal ekranı `g` F4.
 
 ## W — Windows desteği (2026-12-05: kullanıcı erteledi, önce CP5; VM bu makinede yok) (kullanıcı: "şimdi, F3 ile birlikte", doğrudan Java; 2026-11-11)
