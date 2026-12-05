@@ -47,7 +47,7 @@ kb run --env AD=kb:secret/<id> [--env AD2=...] [--file AD3=kb:secret/<id>] -- <k
 | Anahtar dosyası gerekiyor | `kb run --file KEY=kb:secret/ornek-app-01/prod/deploy-ssh-key -- sh -c 'ssh -i "$KEY" deploy@ornek-app-01'` |
 | Config dosyası | Dosyaya değer değil `${DB_PASSWORD}` yazılır; uygulama `kb run --env DB_PASSWORD=…` ile başlatılır |
 
-- `kb run` değeri `GET /api/v1/secrets/{id}`'den alır (`user` token) ve sadece alt sürecin ortamına koyar. `--file`
+- `kb run` değeri `GET /api/v1/secrets/{id}`'den alır ve sadece alt sürecin ortamına koyar. `--file`
   için 0600 izinli geçici bir dosya oluşturur, yolunu değişkene koyar ve çıkışta siler.
 - Değer komut satırına yazılmaz; komut satırı süreç listesinde (`ps`) görünür. Bu yüzden `sh -c '…'` içinde tek tırnak
   kullanılır: değişkeni ajanın kabuğu değil, alt süreç açar.
@@ -66,6 +66,7 @@ yolunu kapatan bir savunma olduğunu belirtir.
 |---|---|
 | Tarayıcı repoda secret bulur | Değer `Secret` düğümüne yazılır, placeholder hazır olur. Dosya git'te izleniyorsa "repoda düz metin secret var, ortam değişkenine taşı" bulgusu açılır. Değer hiçbir çıktıya girmez |
 | Tarayıcı aynı secret'ı yeniden bulur | Kendisi yazdıysa değeri günceller. Kullanıcının `kb secret set` ile yazdığına dokunmaz; değer farklıysa `conflict` sinyali açar |
+| Tarayıcı bir taramada aynı secret id'ye iki farklı değer bulur | İlki tutulur; `conflict` sinyali yalnız id'yi söyler, değer yazmaz |
 | Kullanıcı secret ekler | `kb secret set <id>`: değer terminalde maskeli alınır, `PUT /api/v1/secrets/{id}` ile yazılır |
 | Ajanın secret'a ihtiyacı var | `kb_read` ile placeholder'ı bulur, `kb run --env …=kb:secret/<id> -- …` ile kullanır |
 | Ajan secret'ı bilmiyor | Sohbette **istemez**; "terminalde `kb secret set <önerilen-id>` çalıştır" der |
@@ -78,11 +79,18 @@ yolunu kapatan bir savunma olduğunu belirtir.
 
 | Katman | Ne yapar |
 |---|---|
-| Sunucu | Değeri MCP, Cypher, UI ve anlık görüntüye vermez; tek çıkışı `GET /api/v1/secrets/{id}` (`user` token). `kb_remember` secret görünümlü değeri reddeder; hook yakalaması sinyale yazmadan maskeler |
-| `kb_cypher` | `secret_value` geçen sorguyu reddeder, sonuçlardaki Secret düğümlerinden bu alanı çıkarır |
-| Anlık görüntü | `secret_value` yazılmaz (test: sahte değer `~/kb` altında ve git geçmişinde aranır) |
-| Veri dizini | `~/.local/share/agentkb` 0700 |
-| `kb run` | Değer sadece alt süreçte; çıktı maskeleme |
+| Sunucu | Değeri MCP, Cypher, UI ve anlık görüntüye vermez; tek çıkışı `GET /api/v1/secrets/{id}`. Ajanın değeri görmemesi kuraldır, zorlanan bir sınır değil (ADR-0020). `kb_remember` secret görünümlü değeri reddeder; hook yakalaması sinyale yazmadan maskeler |
+| Okuma cevapları | REST, MCP ve hook cevaplarının her satırı tek bir maskeden geçer (`ReadRows` → `SecretMask`): saklı değer yazıldığı ve normalize biçimiyle `****` olur. Önce düz metin yazılıp sonra saklanan değer de böylece görünmez. Yalnız harften oluşan 4–7 karakterlik değer yalnız bütün sözcük olarak maskelenir, rakam ya da sembol içeren her yerde, 4'ten kısası hiç; yazma reddi ve PUT notu aynı kuralı metnin yazıldığı ve normalize biçimine uygular (ADR-0026) |
+| `kb_cypher` | `secret_value` geçen sorguyu reddeder, sonuçlardaki Secret düğümlerinden bu alanı çıkarır, metinlerdeki saklı değerleri `****` ile maskeler |
+| Anlık görüntü | `secret_value` yazılmaz (test: sahte değer `~/kb` altında ve git geçmişinde aranır). Kullanıcının düz metni maskelenmez; değer saklanmadan önce yazılmışsa `PUT` cevabı kaç kayıtta geçtiğini söyler, yüklenmiş dokümanlara bakılmadığını belirtir ve değiştirilmesini ister (ADR-0026) |
+| Tarayıcı | İyi bilinen yer tutucuları (`postgres`, `changeme`, …; `kb-core` `Placeholders`), 4 karakterden kısa değerleri ve tek karakter sınıfından oluşan düşük entropili değerleri (yalnız harf, yalnız rakam; ör. `keycloak`) saklamaz: Secret ve adı kalır, değer boş kalır; tarama cevabı `placeholder, not stored` der (ADR-0026) |
+| Veri dizini | Yalnız agentkb'yi çalıştıran kullanıcıya açık (`OwnerOnly`, ADR-0027 karar 2). Linux: `~/.local/share/agentkb` 0700. Windows (NTFS): `%LOCALAPPDATA%\agentkb` başka bir hesabınsa reddedilir; tek ACL girdisi kullanıcıya tam yetki verir ve içeride miras alınır, üst dizinden miras `icacls /inheritance:r` ile kesilir (sonradan üst dizine verilen izin içeri ulaşmaz), içerdekiler `icacls /reset` ile buna döner. Sonuç her başlangıçta denetlenir (miras kalmış girdi de hata sayılır), `kb doctor` raporlar; ikisini de desteklemeyen dosya sistemi başlamayı reddeder |
+| `kb run` | Değer sadece alt süreçte; çıktı maskeleme. `--file` dosyası POSIX'te oluşurken 0600; Windows'ta `%TEMP%` yerine veri dizininin `run\` alt dizininde (yalnız kullanıcıya açık) oluşur, başka hesaba izin veren dosya silinip reddedilir; öldürülen bir çalıştırmanın dosyasını sonraki `kb run` siler |
+
+Doküman yükleme (`POST /api/v1/documents`), secret desenlerine uyan ya da bir Secret'ta saklı bir değeri içeren dosyayı
+reddeder; ret yalnız satır numarasını söyler, değeri söylemez. Metin her zaman UTF-8, BOM'u veya NUL sezgisi varsa ek
+olarak UTF-16 çözülerek taranır. Sıkıştırılmış içerik (PDF stream, zip, docx) taranmaz; bu kabul edilen bir risktir
+(ADR-0025 karar 3).
 
 ## 6. Sınırlar
 
@@ -90,6 +98,10 @@ yolunu kapatan bir savunma olduğunu belirtir.
   aynı kullanıcıyla çalışan kararlı bir süreç dosyayı okuyabilir. Bu bir sızıntı önleyicidir, kasa değildir.
 - Ajan bir dosyayı okuduğu anda içerik modele gitmiştir; geri alınamaz. Asıl çözüm secret'ları repolardan çıkarmaktır
   (ortam değişkenleri).
+- Okuma maskesi yalnız birebir kopyayı bilir: `kb_cypher` ile düz metin bir değeri yeniden biçimlendiren sorgu
+  (`toUpper`, `split`, `substring`) onu atlatır. Yalnız harften oluşan 4–7 karakterlik bir değer bir sözcüğün içinde geçiyorsa
+  görünür kalır ve yazma onu reddetmez; 4 karakterden kısa değer secret sayılmaz. Doküman taraması 4 karakter ve
+  üstündeki saklı değerleri düz içerme ile arar (ADR-0026).
 - Kararlı ve kötü niyetli bir ajan `kb run` maskelemesini atlatabilir (ör. değeri başka bir kodlamayla yazdırarak).
   Önlem: `kb run` kullanımını audit'te izle.
 - Değerler bilgisayarlar arasında senkronlanmaz. Aynı secret'lar birden fazla bilgisayarda gerçekten gerekirse, yerleşik

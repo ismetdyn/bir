@@ -93,15 +93,15 @@ DC = "2026-10-30T14:00:00Z"
 COMMIT = "a1b2c3d"
 
 # --- repo, source files, stacks, topics
-repo = node("ornek-grup/ornek-proje", ["Repo"], remote="gitlab.ornek.example/ornek-grup/ornek-proje", updated_at=SC)
+repo = node("ornek-grup/ornek-proje", ["Repo"], remote="git.ornek.example/ornek-grup/ornek-proje", updated_at=SC)
 f_prod = node("ornek-grup/ornek-proje:src/main/resources/application-prod.yml", ["SourceFile"],
               repo=repo, path="src/main/resources/application-prod.yml", updated_at=SC)
 f_pom = node("ornek-grup/ornek-proje:pom.xml", ["SourceFile"], repo=repo, path="pom.xml", updated_at=SC)
-f_ci = node("ornek-grup/ornek-proje:.gitlab-ci.yml", ["SourceFile"], repo=repo, path=".gitlab-ci.yml", updated_at=SC)
-for f in (f_prod, f_pom, f_ci):
+for f in (f_prod, f_pom):
     edge("IN", f, repo, SC)
 stack = node("stack:java-spring", ["Stack"], updated_at=D3)
-tls = node("topic:tls", ["Topic"], updated_at=D2)
+# topic is an entity type (ADR-0024); an entity draws no ULID, so the ids generated below stay the same.
+tls = entity("topic:tls", "Topic", "current", "TLS ve sertifika zinciri konusu.", D2)
 
 # --- entities
 entity("ornek-prod-ortami", "Environment", "current", "Örnek prod ortamı.", U3)
@@ -142,10 +142,10 @@ for key, value in (("engine", "oracle"), ("hostname", "ornek-db.ornek.example"),
 # --- ornek-proje
 fact("ornek-proje", "stack", "java-spring", None, "scan", SC, src_file=f_pom, line=8, commit=COMMIT)
 fact("ornek-proje", "java_version", "21", None, "scan", SC, src_file=f_pom, line=16, commit=COMMIT)
-fact("ornek-proje", "url", "https://ornek.example", "prod", "scan", SC, src_file=f_ci, line=15, commit=COMMIT)
+fact("ornek-proje", "url", "https://ornek.example", "prod", "user", U3)
 fact("ornek-proje", "build", "./mvnw verify", None, "user", U3)
 fact("ornek-proje", "convention", "REST uçları /api/v1 altında", None, "user", U3)
-fact("ornek-proje", "finding", "application-prod.yml:10'da düz metin parola vardı; ortam değişkenine taşınmalı",
+fact("ornek-proje", "finding", "Düz metin parola bulundu: src/main/resources/application-prod.yml:10; ortam değişkenine taşınmalı",
      "prod", "scan", SC, src_file=f_prod, line=10, commit=COMMIT)
 secret("ornek-proje", "prod", "spring.datasource.password", "scan", SC, src_file=f_prod, line=10, commit=COMMIT)
 
@@ -209,6 +209,10 @@ entity("ornek-app-00", "Server", "archived",
        "Eski uygulama sunucusu; uygulamalar 2026-05'te ornek-app-01'e taşındı.", U2, ["app00"])
 fact("ornek-app-00", "hostname", "ornek-app-00.ornek.example", "prod", "user", U1)
 rel("ornek-proje", "DEPLOYED_ON", "ornek-app-00", "user", U1, env="prod", valid_to=U2)
+
+# --- Turkish dotted capital İ (eval q12): "izmir" must match only through the analyzer, so the id and aliases
+# do not contain it. An entity draws no ULID, so the ids generated above stay the same.
+entity("ornek-yedek-01", "Server", "current", "İzmir veri merkezindeki yedek sunucu.", U3)
 
 # --- checks and output
 ids = [n["id"] for n in nodes]

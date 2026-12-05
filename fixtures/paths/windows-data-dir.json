@@ -1,0 +1,12 @@
+{
+  "about": "Windows data dir: the server's AgentkbPaths and kb run's windowsRunDir (its parent) must give the same one for each env. Only the variables both read; the server's Spring properties (agentkb.data-dir in yml, AGENTKB_DATADIR, --agentkb.data-dir) are not known to kb.",
+  "home": "/users/ayse",
+  "cases": [
+    {"env": {"LOCALAPPDATA": "/local"}, "dataDir": "/local/agentkb"},
+    {"env": {}, "dataDir": "/users/ayse/AppData/Local/agentkb"},
+    {"env": {"LOCALAPPDATA": " "}, "dataDir": "/users/ayse/AppData/Local/agentkb"},
+    {"env": {"LOCALAPPDATA": "/local", "AGENTKB_HOME": "/kbhome"}, "dataDir": "/kbhome"},
+    {"env": {"LOCALAPPDATA": "/local", "AGENTKB_HOME": "/kbhome", "AGENTKB_DATA_DIR": "/data"}, "dataDir": "/data"},
+    {"env": {"AGENTKB_HOME": "/kbhome", "AGENTKB_DATA_DIR": " "}, "dataDir": "/kbhome"}
+  ]
+}

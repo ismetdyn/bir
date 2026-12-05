@@ -2,7 +2,7 @@
 
 agentkb: Claude Code ve Codex için yerel, graf tabanlı bir bilgi bankası. Bilgi gömülü Neo4j'de durur, sunucu onu tek
 başına yazar ve ajanlara MCP üzerinden Markdown olarak sunar; git sadece anlık görüntü ve senkron içindir. Yanında bir
-küratör ajan ve CLI/TUI/web istemcileri var.
+küratör ajan ve CLI/TUI/GUI istemcileri var.
 
 ## Önce oku
 1. `docs/SPEC.md` — ne yapıyoruz, ne yapmıyoruz, veri modeli, kabul ölçütleri
@@ -17,11 +17,11 @@ yazıp sor. Var olan aracı yeniden yazma (sürümleme ve senkron için git, sor
 Grafa damıtılmış bilgi girer; ham dosyalar doküman deposunda, uzun metin grafta değil (ADR-0017).
 
 ## Teknoloji
-- Java 21, Maven çoklu modül (`kb-api`, `kb-core`, `kb-server`, `kb-client`), wrapper `./mvnw`
+- Java 21, Maven çoklu modül (`kb-core`, `kb-server`, `kb-client`, `kb-gui`; `kb-api` F3'te aktif, ADR-0022/0025), wrapper `./mvnw`
 - Spring Boot 4.x, Spring AI 2.0.x (`spring-ai-starter-mcp-server-webmvc`, `@McpTool`), MCP Java SDK (`/mcp/curator`)
-- Neo4j Community embedded (`GraphStore` arkasında), Jackson (JSON/YAML), sistem `git` (+ `git-lfs`)
-- `kb-client`: picocli + TamboUI, GraalVM native-image
-- Web: Thymeleaf + htmx + Cytoscape.js (jar içinde, CDN yok)
+- Neo4j Community embedded (`EmbeddedNeo4jStore`, arayüz yok; ADR-0022), Jackson (JSON/YAML), sistem `git` (+ `git-lfs`)
+- `kb-client`: picocli + TamboUI 0.6.0 (yalnız `client.tui`), GraalVM native-image (Mandrel 23.1.13; ADR-0025)
+- GUI: Dear ImGui (`imgui-java`), ayrı `kb-gui` modülü (ADR-0021)
 - Paket kökü: `io.github.ismetdyn.agentkb`
 
 Yeni bağımlılık eklemeden önce sor. Sürümleri tahmin etme; Maven Central veya Context7'den doğrula.
@@ -31,7 +31,7 @@ Yeni bağımlılık eklemeden önce sor. Sürümleri tahmin etme; Maven Central 
 ./mvnw verify                                   # tüm modüller: derleme + test + ArchUnit + Spotless kontrol
 ./mvnw -pl kb-core test                         # saf çekirdek testleri (hızlı)
 ./mvnw -Peval verify                            # değerlendirme seti (eval/questions.yaml, seed/ ile)
-./mvnw -pl kb-client -Pnative package           # native kb binary
+mise exec java@mandrel-23.1.13.0-Final+java21 -- ./mvnw -pl kb-client -am -Pnative package  # native kb binary (-am: kb-api first)
 java -jar kb-server/target/agentkb-server.jar --agentkb.repo=./seed
 npx @modelcontextprotocol/inspector http://127.0.0.1:7411/mcp
 ```
@@ -40,19 +40,21 @@ npx @modelcontextprotocol/inspector http://127.0.0.1:7411/mcp
 1. **Tek yazıcı.** Grafa sadece `WriteService` yazar (anlık görüntüden içeri alma ve restore dahil). MCP katmanı
    grafa doğrudan yazmaz.
 2. **Secret değeri** sadece bu bilgisayardaki grafta (`secret_value`) durur; anlık görüntü, git, log, audit, MCP/REST
-   okuma çıktısı ve hata mesajlarına girmez. Değeri sadece `GET /api/v1/secrets/{id}` (user token) döndürür. Ajanlar
-   placeholder (`kb:secret/<id>`) ve `kb run` kullanır. `kb_remember` secret görünümlü değeri reddeder, hook yakalaması
+   okuma çıktısı ve hata mesajlarına girmez. Değeri sadece `GET /api/v1/secrets/{id}` döndürür. Ajanlar
+   placeholder (`kb:secret/<id>`) ve `kb run` kullanır; ajanın değeri görmemesi zorlanan bir sınır değil kuraldır
+   (ADR-0020). `kb_remember` secret görünümlü değeri reddeder, hook yakalaması
    onu sinyale yazmadan maskeler. Testler sahte secret dizelerini bütün çıktılarda ve git geçmişinde arar.
 3. **Sunucu LLM çağırmaz** ve dışarıya HTTP isteği yapmaz; sadece `127.0.0.1`'e bağlanır (`kb sync`'in git'i hariç).
-4. **Kapsamlar sunucuda.** Her uç kendi token kapsamını doğrular (`agent`, `curator`, `hook`, `user`); `OriginGuard`
-   atlanamaz; UI'da CSRF. Küratör sınırları (parti, yazma sayısı, yasak işlemler) prompt'a değil koda dayanır.
+4. **Yerel erişim.** `OriginGuard` atlanamaz ve loopback dışı bağlanma reddedilir (ADR-0020). Token yok.
+   Küratör sınırları (parti, yazma sayısı, yasak işlemler) prompt'a değil koda dayanır.
 5. **Silme yok.** Fact ve ilişki değişince eskisi kapanır (`valid_to`), yenisi `SUPERSEDES` ile bağlanır; `valid_from`
    (ilk görülme) hiç değişmez. Sinyaller de silinmez; kapanınca sonucu yazılır, ürettiğine `PRODUCED` ile bağlanır.
    Normatif değişiklikler (karar, kural, şema, arşiv) sadece `Proposal` + kullanıcı onayı ile.
+   Tek istisna: `kb revert --batch` geri alınan partinin açtığı kayıtları siler, kapattıklarını yeniden açar.
 6. **Yazma politikası** `kb-core`'da saftır ve tablo güdümlü testlerle korunur: düşük güvenli kaynak yükseği ezemez.
 7. **Cypher sadece okuma** (`CypherGuard`); `LOAD CSV` ve `secret_value` yasak; ilişki türleri sadece
    `schema/relations.yaml` izin listesinden.
-8. **Anlık görüntü deterministiktir:** `id`'ye göre sıralı satırlar, sabit alan sırası; `Signal` düğümleri (ve onlara
+8. **Anlık görüntü deterministiktir:** `id`'ye göre sıralı satırlar, özyinelemeli alfabetik anahtarlar; `Signal` düğümleri (ve onlara
    bağlı kenarlar) ve `secret_value` yazılmaz. Restore aynı grafı vermelidir ve anlık görüntüde olmayan yerel verileri
    (secret değerleri, sinyaller) korur (test). Satır sayısı graftakiyle tutmazsa commit yok; force-push hiç yok.
 9. **Tarayıcı** sadece `allowed-roots` altında okur; secret değerini sadece Secret düğümüne yazar.
