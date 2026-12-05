@@ -20,7 +20,9 @@ import java.nio.file.attribute.UserPrincipal;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.EnumSet;
+import java.util.Iterator;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
@@ -29,12 +31,13 @@ import java.util.stream.Stream;
 /**
  * A directory only the user agentkb runs as may enter (docs/SECRETS.md §5, ADR-0027 decision 2):
  * the data directory holds secret values in plain text. POSIX 0700 where the file system has POSIX
- * permissions. On NTFS: refused if the directory belongs to another account; else one ACL entry
- * that gives the user full control and is inherited inside, the parent's inheritance cut ({@code
- * icacls /inheritance:r}) so a later grant on the parent cannot reach in, and the entries below
- * reset to inherit it. Checked after it is made, so a file system that ignores the change stops the
- * start; one with neither POSIX permissions nor ACLs is refused outright. kb-client holds the file
- * counterpart for {@code kb run --file}: it may depend only on kb-api (ARCHITECTURE §2).
+ * permissions. On NTFS: refused if the directory or anything inside belongs to another account (an
+ * owner may always rewrite its ACL); else one ACL entry that gives the user full control and is
+ * inherited inside, the parent's inheritance cut ({@code icacls /inheritance:r}) so a later grant
+ * on the parent cannot reach in, and the entries below reset to inherit it. Checked after it is
+ * made, so a file system that ignores the change stops the start; one with neither POSIX
+ * permissions nor ACLs is refused outright. kb-client holds the file counterpart for {@code kb run
+ * --file}: it may depend only on kb-api (ARCHITECTURE §2).
  */
 public final class OwnerOnly {
 
@@ -51,8 +54,14 @@ public final class OwnerOnly {
         String run(List<String> args) throws IOException;
     }
 
-    /** What the NTFS branch needs from Windows: the user agentkb runs as, and icacls. */
-    record Ntfs(UserPrincipal user, Icacls icacls) {
+    /** The owner of a path itself, not of a link's target. */
+    @FunctionalInterface
+    interface Owners {
+        UserPrincipal of(Path path) throws IOException;
+    }
+
+    /** What the NTFS branch needs from Windows: the user agentkb runs as, icacls and owners. */
+    record Ntfs(UserPrincipal user, Icacls icacls, Owners owners) {
 
         private static final Duration TIMEOUT = Duration.ofSeconds(60);
 
@@ -69,7 +78,10 @@ public final class OwnerOnly {
                     fileSystem
                             .getUserPrincipalLookupService()
                             .lookupPrincipalByName(System.getProperty("user.name"));
-            return new Ntfs(user, args -> run(exe, args, TIMEOUT));
+            return new Ntfs(
+                    user,
+                    args -> run(exe, args, TIMEOUT),
+                    path -> Files.getOwner(path, LinkOption.NOFOLLOW_LINKS));
         }
 
         /** Runs {@code exe} without a shell; fails closed on a non-zero exit or an overrun. */
@@ -143,11 +155,13 @@ public final class OwnerOnly {
     }
 
     static void restrictAcl(Path dir, AclFileAttributeView acl, Ntfs ntfs) throws IOException {
-        if (!acl.getOwner().equals(ntfs.user())) {
+        Optional<Path> foreign = foreignOwned(dir, acl, ntfs);
+        if (foreign.isPresent()) {
             throw new IOException(
-                    dir
+                    foreign.get()
                             + " belongs to another account than the one agentkb runs as; agentkb"
-                            + " keeps secret values only in a directory of its own user.");
+                            + " keeps secret values only in a directory of its own user, with"
+                            + " nothing of another account inside.");
         }
         acl.setAcl(userOnly(ntfs.user()));
         ntfs.icacls().run(List.of(dir.toString(), "/inheritance:r"));
@@ -162,9 +176,33 @@ public final class OwnerOnly {
     }
 
     static boolean holdsAcl(Path dir, AclFileAttributeView acl, Ntfs ntfs) throws IOException {
-        return acl.getOwner().equals(ntfs.user())
+        return foreignOwned(dir, acl, ntfs).isEmpty()
                 && acl.getAcl().equals(userOnly(ntfs.user()))
                 && !ntfs.icacls().run(List.of(dir.toString())).contains(INHERITED);
+    }
+
+    /**
+     * {@code dir}, or the first entry below it (links not followed) another account owns: an owner
+     * may always rewrite its ACL, so such an entry could reopen itself whatever the directory says.
+     */
+    private static Optional<Path> foreignOwned(Path dir, AclFileAttributeView acl, Ntfs ntfs)
+            throws IOException {
+        if (!acl.getOwner().equals(ntfs.user())) {
+            return Optional.of(dir);
+        }
+        try (Stream<Path> tree = Files.walk(dir)) {
+            Iterator<Path> entries = tree.iterator();
+            while (entries.hasNext()) {
+                Path entry = entries.next();
+                if (!entry.equals(dir) && !ntfs.owners().of(entry).equals(ntfs.user())) {
+                    return Optional.of(entry);
+                }
+            }
+        } catch (UncheckedIOException e) {
+            // Files.walk wraps what it cannot read; an unreadable entry fails closed as itself.
+            throw e.getCause();
+        }
+        return Optional.empty();
     }
 
     private static AclFileAttributeView aclView(Path dir) throws IOException {

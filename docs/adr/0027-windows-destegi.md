@@ -20,7 +20,8 @@ Linux'ta koşan test altyapısı (bash, `kill`, pty, `mkfifo`).
 2. **Yalnız sahibine açık dizin:** Linux'ta 0700 (değişmez). Windows'ta NTFS ACL: miras kapatılır, yalnız sahip (dosya
    sahibi SID) tam yetki alır (`AclFileAttributeView`). İki platformda da aynı soyutlama (`OwnerOnly`); dosya sistemi
    ikisini de desteklemiyorsa başlamayı açık hatayla reddeder (secret değişmezi zayıflamaz).
-3. **`kb run --file`:** geçici dosya aynı `OwnerOnly` ile oluşturulur. Windows'ta SIGTERM yok: temizlik
+3. **`kb run --file`:** geçici dosya aynı `OwnerOnly` ile oluşturulur; Windows'ta ortak `%TEMP%` yerine veri
+   dizinindeki yalnız kullanıcıya açık `run\` alt dizinine yazılır. Windows'ta SIGTERM yok: temizlik
    `deleteOnExit` + kapanış kancası + bir sonraki `kb run`'da sahipsiz dosyaların silinmesi.
 4. **Hook'lar `kb hook <olay>` alt komutuna taşınır.** stdin JSON'u okur, sunucuya iletir, hata olursa sessizce 0 ile
    çıkar (fail-open, bugünkü `kb-hook.sh` davranışı). bash ve curl bağımlılığı kalkar; Claude Code ve Codex iki

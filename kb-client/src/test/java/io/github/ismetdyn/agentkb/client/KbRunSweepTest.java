@@ -58,19 +58,20 @@ class KbRunSweepTest {
     }
 
     /**
-     * End to end on the Windows test machine (W0): kb killed with TerminateProcess leaves its file;
-     * the next kb run removes it.
+     * End to end on the Windows test machine (W0): kb killed with TerminateProcess leaves its file
+     * in kb run's own directory ({@code run} in the data dir); the next kb run removes it there.
      */
     @Test
     @EnabledOnOs(OS.WINDOWS)
     void on_windows_the_next_run_removes_the_file_of_a_killed_run() throws Exception {
         try (SecretStub server = new SecretStub().with(ID, VALUE)) {
             List<String> file = List.of("--file", "KEY=kb:secret/" + ID);
+            Map<String, String> env = Map.of("AGENTKB_DATA_DIR", dir.toString());
             Process killed =
                     KbProcess.start(
-                            KbProcess.jvm(Map.of()),
+                            KbProcess.jvm(env),
                             server.url(),
-                            Map.of(),
+                            env,
                             dir,
                             run(
                                     file,
@@ -85,8 +86,10 @@ class KbRunSweepTest {
                 killed.destroyForcibly().waitFor();
             }
             assertThat(left).as("no shutdown hook ran").exists();
+            assertThat(left.getParent()).isEqualTo(dir.resolve("run"));
 
-            Result next = KbProcess.run(server.url(), "", dir, run(file, "Write-Output $env:KEY"));
+            Result next =
+                    KbProcess.run(server.url(), env, "", dir, run(file, "Write-Output $env:KEY"));
 
             assertThat(next.exitCode()).as(next.stderr()).isZero();
             assertThat(left).doesNotExist();

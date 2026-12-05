@@ -4,6 +4,8 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.io.UncheckedIOException;
+import java.nio.ByteBuffer;
+import java.nio.CharBuffer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
@@ -15,6 +17,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -70,9 +73,15 @@ final class RunCommand implements Callable<Integer> {
         SecretApi api = SecretApi.fromEnvironment();
         Map<String, String> envValues = resolve(api, envs, ENV);
         Map<String, String> fileValues = resolve(api, files, "--file");
-        Path tempDir = tempDir();
+        Path tempDir;
         if (System.getProperty("os.name").startsWith("Windows")) {
+            tempDir =
+                    OwnerOnly.directory(
+                            windowsRunDir(
+                                    System.getenv(), Path.of(System.getProperty("user.home"))));
             sweep(tempDir, pid -> ProcessHandle.of(pid).isPresent());
+        } else {
+            tempDir = tempDir();
         }
         List<Path> written = new CopyOnWriteArrayList<>();
         AtomicReference<Process> child = new AtomicReference<>();
@@ -180,9 +189,11 @@ final class RunCommand implements Callable<Integer> {
 
     /** Deleted by the shutdown hook and the finally above; deleteOnExit is the JDK's own net. */
     private static Path privateFile(Path dir, String value) throws IOException {
-        Path path = OwnerOnly.createFile(dir, FILE_PREFIX + ProcessHandle.current().pid() + "-");
+        // A new encoder reports what UTF-8 cannot encode, as Files.writeString did, not a '?'.
+        ByteBuffer bytes = StandardCharsets.UTF_8.newEncoder().encode(CharBuffer.wrap(value));
+        Path path =
+                OwnerOnly.writeFile(dir, FILE_PREFIX + ProcessHandle.current().pid() + "-", bytes);
         path.toFile().deleteOnExit();
-        Files.writeString(path, value, StandardCharsets.UTF_8);
         return path;
     }
 
@@ -210,6 +221,33 @@ final class RunCommand implements Callable<Integer> {
             // back, so this is not an error.
             return fallback;
         }
+    }
+
+    /**
+     * Windows: {@code run} in agentkb's data dir, which only the user may enter, rather than a
+     * %TEMP% that passes SYSTEM and Administrators on to every file (ssh-agent and gpg-agent keep
+     * their sockets in the same way). The data dir by the server's rule ({@code AgentkbPaths}):
+     * AGENTKB_DATA_DIR, else AGENTKB_HOME, else %LOCALAPPDATA%\agentkb. Written twice because kb
+     * may depend only on kb-api, which holds only DTOs (ARCHITECTURE §2); both copies are tested
+     * against fixtures/paths/windows-data-dir.json.
+     */
+    static Path windowsRunDir(Map<String, String> env, Path home) {
+        Path dataDir =
+                set(env, "AGENTKB_DATA_DIR")
+                        .or(() -> set(env, "AGENTKB_HOME"))
+                        .orElseGet(
+                                () ->
+                                        set(env, "LOCALAPPDATA")
+                                                .orElseGet(
+                                                        () ->
+                                                                home.resolve("AppData")
+                                                                        .resolve("Local"))
+                                                .resolve("agentkb"));
+        return dataDir.resolve("run");
+    }
+
+    private static Optional<Path> set(Map<String, String> env, String name) {
+        return Optional.ofNullable(env.get(name)).filter(value -> !value.isBlank()).map(Path::of);
     }
 
     private static int runMasked(Process child, List<byte[]> forms) throws InterruptedException {

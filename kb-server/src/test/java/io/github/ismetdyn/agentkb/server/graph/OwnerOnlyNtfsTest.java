@@ -14,15 +14,18 @@ import java.nio.file.attribute.AclFileAttributeView;
 import java.nio.file.attribute.UserPrincipal;
 import java.util.ArrayList;
 import java.util.EnumSet;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 /**
  * ADR-0027 decision 2 on NTFS, through a fake ACL view and a recording icacls so it runs on Linux:
  * one ACL entry for the user agentkb runs as, inheritance from the parent cut and the entries below
- * reset, a directory of another account refused untouched, a failing icacls failing the start, and
- * holds() false for any inherited or extra entry. The real NTFS runs in OwnerOnlyTest on Windows.
+ * reset, a directory of another account or with an entry of another account inside refused
+ * untouched, a failing icacls failing the start, and holds() false for any inherited or extra entry
+ * or foreign owner. The real NTFS runs in OwnerOnlyTest on Windows.
  */
 class OwnerOnlyNtfsTest {
 
@@ -69,9 +72,13 @@ class OwnerOnlyNtfsTest {
         }
     }
 
-    /** icacls as the code calls it: every argument list recorded, {@code output} answered. */
+    /**
+     * icacls as the code calls it: every argument list recorded, {@code output} answered; every
+     * path owned by the user unless {@code owners} says otherwise.
+     */
     private static final class Icacls {
         final List<List<String>> calls = new ArrayList<>();
+        final Map<Path, UserPrincipal> owners = new HashMap<>();
         String output = NO_INHERITED;
 
         OwnerOnly.Ntfs ntfs() {
@@ -80,7 +87,8 @@ class OwnerOnlyNtfsTest {
                     args -> {
                         calls.add(args);
                         return output;
-                    });
+                    },
+                    path -> owners.getOrDefault(path, USER));
         }
     }
 
@@ -146,6 +154,33 @@ class OwnerOnlyNtfsTest {
         assertThat(icacls.calls).isEmpty();
     }
 
+    /**
+     * The owner of an entry may always rewrite its ACL, so one of another account deep inside
+     * (planted, or left by an admin) could reopen a secret file whatever the directory says.
+     */
+    @Test
+    void an_ntfs_directory_with_an_entry_of_another_account_inside_is_refused_untouched()
+            throws IOException {
+        Path planted =
+                Files.writeString(
+                        Files.createDirectory(parent.resolve("schema")).resolve("neostore"), "x");
+        Icacls icacls = new Icacls();
+        icacls.owners.put(planted, OTHER);
+        FakeAcl acl = new FakeAcl(USER, List.of(allow(EVERYONE, AclEntryPermission.READ_DATA)));
+
+        assertThatThrownBy(() -> OwnerOnly.restrictAcl(parent, acl, icacls.ntfs()))
+                .isInstanceOf(IOException.class)
+                .hasMessageContaining(planted.toString())
+                .hasMessageContaining("another account");
+        assertThat(acl.getAcl()).containsExactly(allow(EVERYONE, AclEntryPermission.READ_DATA));
+        assertThat(icacls.calls).isEmpty();
+        assertThat(
+                        OwnerOnly.holdsAcl(
+                                parent, new FakeAcl(USER, List.of(userOnly())), icacls.ntfs()))
+                .as("doctor: an entry of another account inside")
+                .isFalse();
+    }
+
     /** Fail closed: a failing icacls stops the start instead of leaving inheritance on. */
     @Test
     void a_failing_icacls_fails_the_restriction() {
@@ -154,7 +189,8 @@ class OwnerOnlyNtfsTest {
                         USER,
                         args -> {
                             throw new IOException("icacls failed with exit 5");
-                        });
+                        },
+                        path -> USER);
 
         assertThatThrownBy(
                         () -> OwnerOnly.restrictAcl(parent, new FakeAcl(USER, List.of()), failing))

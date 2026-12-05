@@ -145,10 +145,13 @@ class OwnerOnlyTest {
         assertThat(Files.getFileAttributeView(old, AclFileAttributeView.class).getAcl())
                 .extracting(AclEntry::principal)
                 .containsOnly(owner);
-        assertThat(icacls(dir)).doesNotContain("(I)S-1-1-0").doesNotContain("Everyone");
+        // Read through the ACL view, not icacls text: the same in every Windows display language.
+        assertThat(Files.getFileAttributeView(dir, AclFileAttributeView.class).getAcl())
+                .extracting(AclEntry::principal)
+                .containsOnly(owner);
     }
 
-    private static String icacls(Path path, String... args) throws Exception {
+    private static void icacls(Path path, String... args) throws Exception {
         List<String> command = new ArrayList<>();
         command.add(Path.of(System.getenv("SystemRoot"), "System32", "icacls.exe").toString());
         command.add(path.toString());
@@ -156,6 +159,5 @@ class OwnerOnlyTest {
         Process process = new ProcessBuilder(command).redirectErrorStream(true).start();
         String output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
         assertThat(process.waitFor()).as(output).isZero();
-        return output;
     }
 }
